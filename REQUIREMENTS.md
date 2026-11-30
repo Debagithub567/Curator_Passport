@@ -1,476 +1,670 @@
+
 # Curator Passport
+## Requirements Specification
 
-**A verifiable identity, performance tracking and accountability layer for liquidity curators in the Uniswap v4 ecosystem.**
-
-- Version: 1.0
-- Status: Initial Requirements Specification
-
----
-
-## 1. Problem Statement
-
-The Uniswap v4 ecosystem presents two significant challenges for liquidity providers who rely on professional liquidity curators to manage their capital.
-
-### 1.1 Lack of Performance Transparency
-
-Liquidity providers, particularly those with limited experience in decentralized finance, may lack sufficient information about the historical performance, risk exposure and liquidity management activities of individual curators.
-
-Without standardized and verifiable performance records, liquidity providers must often rely on reputation, personal trust or self-reported financial performance when selecting a curator.
-
-This information asymmetry makes informed decision-making difficult.
-
-### 1.2 Lack of Persistent Identity and Accountability
-
-Curators operating through blockchain wallets can potentially abandon existing wallet addresses and establish new ones without carrying forward their previous reputation.
-
-The absence of a standardized and persistent identity mechanism makes it difficult for liquidity providers to establish accountability and assess a curator's historical activities across authorized wallets.
-
-Although identity verification alone cannot prevent financial misconduct, a verifiable identity and activity history can improve transparency and accountability.
+**Version:** 1.1  
+**Status:** Revised Initial Requirements  
+**Project:** Curator Passport — A Verifiable Identity, Performance Tracking and Accountability Layer for Uniswap v4 Liquidity Curators
 
 ---
 
-## 2. Target Users
+# 1. Problem Statement
 
-### 2.1 Primary Users — Liquidity Providers
+Liquidity providers (LPs) who delegate liquidity management to third-party curators often lack reliable information to evaluate those curators.
 
-Individuals or organizations that provide capital and require reliable information about professional liquidity curators before delegating liquidity management responsibilities.
+Existing on-chain activity is publicly observable, but it does not automatically provide a standardized, attributable and understandable record of a curator's historical performance.
 
-Their primary requirements include:
+Three fundamental problems exist:
 
-- Transparent historical performance.
-- Verifiable curator identity.
-- Understandable financial metrics.
-- Historical risk assessment.
-- Evidence-based curator comparison.
+1. **Lack of persistent identity:** A curator's activity is associated with wallet addresses. A curator can change wallets, making it difficult to maintain a continuous professional identity.
+2. **Lack of reliable attribution:** It can be difficult to establish whether a particular liquidity operation was genuinely authorized and performed by a specific curator.
+3. **Lack of standardized performance evidence:** LPs lack a consistent way to examine historical liquidity-management activity and the financial outcomes associated with it.
 
-### 2.2 Secondary Users — Liquidity Curators
+Curator Passport aims to provide a persistent curator identity, an authorization and attribution layer, verifiable activity records, and a foundation for transparent performance reporting.
 
-Individuals, teams or organizations responsible for managing liquidity positions and making financial management decisions on behalf of liquidity providers.
+The system does not guarantee curator honesty, profitability, or protection against investment losses.
 
-Their primary requirements include:
+# 2. Target Users
 
-- Persistent professional identity.
-- Verifiable historical performance records.
-- Management of authorized wallets.
-- Reputation continuity across wallet changes.
-- Demonstration of professional credibility.
+## 2.1 Liquidity Provider (LP)
 
----
+The LP is the primary consumer of Curator Passport.
 
-## 3. Proposed Solution
+The LP needs to:
+- Identify a curator through a persistent identity.
+- Understand which wallets are authorized to act for that curator.
+- Authorize the association between a curator and a liquidity position.
+- Inspect historical curator activity.
+- Access evidence supporting reported performance metrics.
+- Retain the ability to withdraw or manage their own liquidity.
 
-Curator Passport proposes an identity, verification, activity tracking and performance accountability layer for liquidity curators operating within the Uniswap v4 ecosystem.
+## 2.2 Liquidity Curator
 
-Each registered curator shall receive a persistent digital identity associated with their authorized wallet addresses.
+The curator manages liquidity positions on behalf of LPs.
 
-For participating Uniswap v4 pools, supported liquidity management operations shall pass through an authenticated process in which the Curator Passport hook validates curator attribution and records evidence of successfully executed operations.
+The curator needs to:
+- Register a persistent identity.
+- Complete the prototype's identity-verification process.
+- Associate multiple wallets with the same identity.
+- Maintain authorized wallet access.
+- Build an attributable history of liquidity-management activity.
+- Publish verifiable performance records.
 
-The recorded information shall be processed into historical activity records and financial performance metrics, which liquidity providers can access through an understandable dashboard.
+## 2.3 Potential Attacker
 
-### 3.1 Minimum Viable Product
+The system must account for attackers attempting to:
+- Impersonate an existing curator.
+- Associate unauthorized wallets with a curator.
+- Attribute another person's activity to a curator.
+- Replay previously authorized operations.
+- Publish fabricated or misleading performance evidence.
+- Continue acting through revoked credentials or wallets.
 
-The initial prototype shall demonstrate identity registration, authenticated curator attribution, wallet management, liquidity activity tracking and historical performance visualization using a participating Uniswap v4 pool.
+# 3. Proposed Solution
 
-Identity verification shall be demonstrated using a simulated trusted verification mechanism.
+Curator Passport will consist of an on-chain identity and authorization system, a Uniswap v4 integration, and a performance-evidence mechanism.
 
-### 3.2 Long-Term Vision
+The system will provide:
 
-Curator Passport aims to become a standardized and portable identity and accountability infrastructure across the Uniswap v4 liquidity management ecosystem.
+1. A persistent curator identity independent of individual wallet addresses.
+2. A simulated trusted identity-verification mechanism for the prototype.
+3. Wallet authorization and lifecycle management.
+4. An enrollment and attribution mechanism associating curators with LP positions.
+5. A Uniswap v4 hook that records supported liquidity operations.
+6. Historical activity evidence.
+7. A performance commitment mechanism that anchors cryptographic commitments to performance datasets on-chain.
 
-Future integrations may allow participating protocols, vaults and liquidity management platforms to authenticate curators and contribute verifiable activity records to a shared professional history.
+Financial calculations and historical data processing may be performed by an off-chain component. The frontend and user dashboard are explicitly outside the current MVP.
 
-Universal ecosystem coverage shall depend on future protocol integrations and adoption.
+## 3.1 MVP Objective
 
----
+Demonstrate that:
+- A curator can establish a persistent identity.
+- The identity can be associated with multiple authorized wallets.
+- An LP can associate a liquidity position with a curator.
+- Supported liquidity operations can be authenticated and attributed.
+- Relevant activity can be recorded and retrieved.
+- A curator's activity dataset can be committed to on-chain.
+- The system preserves legitimate LP withdrawal capabilities.
 
-## 4. Functional Requirements
+## 3.2 Long-Term Vision
 
-### FR-01: Curator Identity Registration
+Future versions may support:
+- Production-grade identity verification.
+- Privacy-preserving identity credentials.
+- Multiple Uniswap v4 pools and protocols.
+- Advanced financial and risk analytics.
+- Public curator profiles and LP dashboards.
+- Cross-chain curator identity.
+- Independent verification of historical performance datasets.
 
-The system shall assign a unique and persistent identity to each successfully registered curator.
+# 4. Functional Requirements
 
-### FR-02: Identity Verification
+## FR-01: Curator Identity Registration
 
-The system shall require verification from an authorized identity verifier before granting verified curator status.
+The system shall allow a new curator to register and obtain a persistent, unique Curator ID.
 
-The prototype shall demonstrate this functionality using a simulated verification mechanism.
+The Curator ID shall:
+- Be independent of the curator's wallet address.
+- Remain unchanged when an authorized wallet is added, removed or replaced.
+- Uniquely identify a registered curator within the registry.
+- Be associated with the curator's registration and verification status.
 
-### FR-03: Wallet Authorization
+## FR-02: Curator Identity Verification
 
-The system shall allow registered curators to associate multiple wallet addresses with their persistent identity.
+The system shall support identity verification through a simulated trusted verifier for the MVP.
 
-Wallet registration shall require appropriate authorization and proof of wallet control.
+The verification mechanism shall:
+- Distinguish registered curators from verified curators.
+- Allow only an authorized verifier to establish verification status.
+- Prevent arbitrary users from marking their own identity as verified.
+- Support verification status changes without deleting historical activity.
 
-### FR-04: Wallet Lifecycle Management
+The prototype shall use mock verification rather than production KYC.
 
-The system shall allow curators to add, remove and replace authorized wallet addresses.
+No government identification documents or sensitive personal information shall be stored directly on-chain.
 
-Changes to wallet authorization shall not delete or alter previously recorded historical activities.
+## FR-03: Wallet Authorization
 
-### FR-05: Curator Authentication and Attribution
+The system shall allow a curator to associate multiple wallet addresses with one Curator ID.
 
-The system shall authenticate the curator responsible for supported liquidity management operations.
+The system shall:
+- Verify control or authorization of a wallet before associating it with a curator.
+- Prevent the same wallet from being simultaneously associated with multiple curator identities.
+- Restrict wallet authorization changes to permitted actors.
+- Preserve the relationship between historical activity and the curator identity.
 
-Only appropriately authorized entities shall be permitted to attribute an operation to a registered curator.
+## FR-04: Wallet Lifecycle Management
 
-### FR-06: Hook-Based Verification
+The system shall support:
+- Adding an authorized wallet.
+- Removing an authorized wallet.
+- Replacing a compromised or inaccessible wallet.
+- Revoking wallet authorization.
 
-The Curator Passport hook shall validate curator attribution for supported liquidity operations within participating Uniswap v4 pools.
+Wallet removal or replacement shall not erase previously recorded activity.
 
-The system shall reject unauthorized attempts to attribute liquidity management operations to another curator.
+Historical operations must remain associated with the curator identity under which they were performed.
 
-### FR-07: Liquidity Activity Tracking
+## FR-05: Curator Authentication and Attribution
 
-The system shall record evidence of successfully executed supported curator activities, including:
+The system shall establish whether a liquidity operation is authorized to be attributed to a particular curator.
 
-- Addition of liquidity.
-- Removal of liquidity.
-- Changes to liquidity positions.
-- Position rebalancing through supported operations.
+The system shall:
+- Verify the curator identity associated with an operation.
+- Verify that the relevant wallet is authorized.
+- Reject invalid, expired or replayed authorization.
+- Bind authorization to the relevant position and operation context.
+- Prevent unauthorized users from attributing operations to another curator.
 
-Recorded activity information shall include, where reliably available:
+The system shall distinguish between:
+- An operation authenticated as curator-managed.
+- An operation initiated directly by the LP or position owner.
+- An operation whose curator attribution cannot be established.
 
-- Curator identity.
-- Authorized wallet or authenticated operator address.
-- Pool identifier.
-- Position identifier.
+The system must not automatically attribute every operation on an enrolled position to its curator.
+
+## FR-06: Position Enrollment and Authorization Separation
+
+The system shall allow an LP to associate a supported liquidity position with a curator.
+
+Enrollment shall:
+- Require an authorized LP or position owner.
+- Associate the position with a specific Curator ID.
+- Preserve the association and its historical changes.
+- Support revocation or replacement of the curator association.
+
+**Enrollment is an attribution relationship, not a grant of PositionManager permissions.**
+
+The system shall distinguish between two independent forms of authorization:
+
+1. **PositionManager authorization:** The permission that allows an address to operate on a position through the Uniswap PositionManager.
+2. **Curator Passport authorization:** The permission and evidence that allow an operation to be attributed to a particular curator.
+
+Curator Passport enrollment shall not independently grant the curator the ability to manage an LP's position.
+
+The prototype shall not claim that the hook provides granular strategy restrictions or makes broad ERC-721 approvals safe.
+
+## FR-07: Uniswap v4 Hook Integration
+
+The system shall integrate with Uniswap v4 through a custom hook.
+
+The MVP shall:
+- Support a defined set of participating Uniswap v4 pools.
+- Use one Curator Passport hook.
+- Observe supported liquidity-management callbacks.
+- Authenticate supported curator-attributed operations.
+- Record relevant operation evidence.
+- Preserve normal pool and liquidity-operation behavior when the operation is valid.
+
+The MVP shall focus on liquidity operations, not swap-level curator attribution.
+
+## FR-08: Liquidity Activity Tracking
+
+The system shall record supported liquidity-management activity.
+
+The activity record should capture, where available:
+- Curator ID.
+- Acting wallet or operator.
+- Pool identity.
+- Position identity.
 - Operation type.
-- Block timestamp.
-- Liquidity changes.
-- Token amount changes.
-- Position price range.
-- Transaction reference.
+- Operation timestamp or block context.
+- Liquidity delta.
+- Relevant token amounts.
+- Tick range or price-range information.
+- Transaction hash or equivalent transaction reference.
+- Attribution classification.
 
-### FR-08: Historical Record Management
+The MVP shall prioritize supported add-liquidity and remove-liquidity operations.
 
-The system shall maintain historical liquidity activity records associated with each persistent curator identity.
+The system shall not fabricate unavailable values or treat missing information as zero.
 
-Historical records shall remain accessible after wallet authorization changes.
+## FR-09: Historical Activity Records
 
-### FR-09: Position Lifecycle Tracking
+The system shall maintain a persistent history of supported curator activity.
 
-The system shall associate supported liquidity operations with their corresponding positions to establish a chronological history of position creation, modification and closure.
+The history shall:
+- Preserve completed operations.
+- Retain activity after wallet removal or replacement.
+- Retain activity after curator-position enrollment is revoked.
+- Distinguish successful operations from reverted transactions.
+- Avoid treating duplicate event processing as separate activity.
 
-### FR-10: Performance Analysis
+The system shall support retrieval of historical records by relevant curator and position identifiers through the system's data layer.
 
-The system shall calculate supported curator performance metrics using verifiable activity records and documented valuation inputs.
+## FR-10: Position Lifecycle Management
 
-Potential metrics include:
+The system shall support the lifecycle of an enrolled liquidity position.
 
-- Total capital managed.
-- Liquidity deployment history.
-- Gross fees earned.
-- Realized and unrealized profit or loss.
-- Net returns.
+The system shall account for:
+- Initial enrollment.
+- Liquidity additions.
+- Partial liquidity removals.
+- Full liquidity removal.
+- Position closure.
+- Position ownership changes or transfers.
+- Curator association changes.
+- Enrollment revocation.
+
+Historical records must remain available after a position is closed or its curator association changes.
+
+The LP's legitimate ability to withdraw liquidity shall not depend on the continued availability, cooperation or authorization of the curator.
+
+Direct LP-initiated withdrawals shall not be falsely attributed to the curator.
+
+## FR-11: Basic Financial Data Processing
+
+The system shall provide a foundation for calculating curator performance using available activity and valuation data.
+
+The MVP shall prioritize the following metrics:
+
+**Priority 0 — Core activity metrics**
+- Total liquidity currently managed, where measurable.
+- Number of active positions.
+- Number of supported liquidity operations.
+- Supported fees collected, where reliably observable.
+
+**Priority 1 — Basic financial metrics**
+- Capital deployed.
+- Realized profit and loss.
+- Unrealized profit and loss, where reliable valuation data exists.
+- Net return, subject to documented accounting assumptions.
+
+**Future metrics**
+- Annual percentage yield (APY).
 - Maximum drawdown.
-- Position allocation.
-- Historical activity frequency.
+- Volatility.
+- Advanced risk-adjusted returns.
+- Portfolio-level allocation analysis.
 
-Metrics shall only be displayed when sufficient reliable data is available.
+Financial metrics shall:
+- Use documented calculation methods.
+- Distinguish realized from unrealized values.
+- Account for deposits and withdrawals.
+- Identify missing or unreliable valuation data.
+- Avoid presenting incomplete calculations as verified results.
 
-### FR-11: Liquidity Provider Dashboard
+Financial calculations may be performed off-chain.
 
-The system shall provide liquidity providers with an accessible interface for viewing:
+## FR-12: Performance Dataset Commitment
 
+The system shall allow an authorized publisher to commit a cryptographic representation of a defined curator performance dataset on-chain.
+
+The commitment mechanism shall:
+- Associate the commitment with a curator identity.
+- Record the commitment value.
+- Identify the relevant reporting period or dataset version.
+- Restrict commitment publication to authorized publishers.
+- Support verification of an individual record's inclusion in a committed dataset, where an inclusion-proof mechanism is implemented.
+- Preserve previously published commitments.
+
+The system shall distinguish between:
+
+1. **Commitment integrity:** Whether a dataset or record corresponds to an on-chain commitment.
+2. **Calculation correctness:** Whether the underlying financial calculations are accurate.
+3. **Data completeness:** Whether all relevant activity has been included.
+
+A cryptographic inclusion proof alone shall not be treated as proof that financial calculations are correct or that the dataset contains every relevant activity.
+
+## FR-13: Authorization Revocation and Historical Preservation
+
+The system shall support revocation of:
+- Wallet authorization.
 - Curator verification status.
-- Historical liquidity activities.
-- Position management history.
-- Supported financial performance metrics.
-- Historical performance charts.
-- Data coverage and limitations.
+- Curator-position enrollment.
+- Other applicable permissions.
 
-Liquidity providers shall not be required to register a verified identity merely to access publicly available curator records.
+Revocation shall prevent future actions that require the revoked authorization.
 
-### FR-12: Curator Comparison
+Revocation shall not:
+- Delete historical activity.
+- Rewrite previously published records.
+- Prevent legitimate LP withdrawals.
+- Automatically invalidate already published historical commitments.
 
-The system shall enable liquidity providers to compare available curator records using consistently defined performance and risk metrics.
+# 5. Non-Functional Requirements
 
-### FR-13: Verification and Authorization Status Management
+## NFR-01: Security
 
-The system shall support the revocation of verified curator status and wallet authorization.
+The system shall protect identity registration, wallet authorization, curator attribution and performance publication against unauthorized access.
 
-Revocation shall prevent future unauthorized curator attribution without erasing historical records or improperly restricting legitimate asset withdrawals.
+## NFR-02: Identity Integrity
 
----
+A curator identity shall remain persistent independently of wallet rotation.
 
-## 5. Non-Functional Requirements
+The system shall prevent unauthorized identity duplication and wallet association.
 
-### NFR-01: Security
+## NFR-03: Data Integrity
 
-The system shall prevent unauthorized access to privileged identity and wallet management operations.
+Historical activity records and performance commitments shall be resistant to unauthorized modification.
 
-Curators shall not be able to impersonate other curators or attribute unrelated activities to their identities.
+## NFR-04: Privacy
 
-### NFR-02: Identity Integrity
+Sensitive identity information shall not be stored directly on-chain.
 
-The system shall associate curator reputation with a persistent identity rather than an individual wallet address.
+The system shall minimize unnecessary disclosure of personal information.
 
-Duplicate verified identities using the same identity credential shall be prevented within the capabilities of the trusted verification mechanism.
+## NFR-05: Uniswap v4 Compatibility
 
-### NFR-03: Data Integrity
+The hook shall comply with the relevant Uniswap v4 interfaces and callback behavior of the pinned dependencies used by the project.
 
-Historical activity records shall accurately represent successfully executed operations.
+## NFR-06: Financial Safety
 
-Failed, reverted, duplicated or fabricated operations shall not be represented as successful curator activities.
+The integration shall not unnecessarily interfere with valid liquidity operations or legitimate LP exits.
 
-### NFR-04: Privacy
+## NFR-07: Gas Efficiency
 
-Sensitive personal information, including government-issued identification documents, shall not be publicly stored on-chain.
+On-chain operations shall minimize unnecessary storage writes and computation.
 
-The system shall avoid unnecessarily collecting proprietary curator strategies and private decision-making information.
+Gas usage shall be measured for important registry and hook operations.
 
-Publicly observable blockchain activities shall not be represented as confidential information.
+## NFR-08: Reliability
 
-### NFR-05: Uniswap v4 Compatibility
+A failure in an off-chain indexing or analytics component shall not prevent legitimate on-chain liquidity operations.
 
-The Curator Passport hook shall remain compatible with supported Uniswap v4 pool operations.
+## NFR-09: Financial Accuracy
 
-The hook shall preserve standard swap pricing behavior and shall not introduce unnecessary restrictions on ordinary swaps.
+Reported financial metrics shall be calculated using documented assumptions and reliable inputs.
 
-### NFR-06: Financial Safety
+Missing or uncertain data shall be explicitly identified.
 
-The system shall not introduce unnecessary custody over liquidity provider funds.
+## NFR-10: Transparency
 
-Identity or authorization failures shall not improperly prevent legitimate position owners from withdrawing their assets.
+The system shall expose sufficient on-chain evidence to independently inspect identity-related changes, supported activity and published performance commitments.
 
-### NFR-07: Gas Efficiency
+## NFR-11: Maintainability
 
-The computational and storage overhead introduced by Curator Passport shall be minimized.
+The codebase shall have clearly separated responsibilities for identity management, hook integration and performance commitments.
 
-Additional gas consumption introduced by supported hook operations shall be measured and documented.
+## NFR-12: Extensibility
 
-### NFR-08: Reliability
+The architecture should allow additional pools, metrics, verification mechanisms and data-processing components to be introduced without redesigning the entire system.
 
-The system shall consistently process supported liquidity operations and maintain accurate historical records.
+# 6. MVP Scope and Non-Goals
 
-Temporary failures in off-chain components shall not corrupt existing on-chain activity evidence.
+## 6.1 Included in MVP
 
-### NFR-09: Financial Accuracy
+1. Curator identity registration.
+2. Simulated trusted identity verification.
+3. Multiple wallet authorization.
+4. Wallet addition, removal and replacement.
+5. Curator authentication and attribution.
+6. LP-authorized position enrollment.
+7. One Curator Passport hook.
+8. A defined participating Uniswap v4 pool configuration.
+9. Supported add-liquidity and remove-liquidity tracking.
+10. Historical activity evidence.
+11. Basic position lifecycle handling.
+12. Legitimate LP withdrawal preservation.
+13. Basic financial data processing where reliable inputs are available.
+14. On-chain performance dataset commitments.
+15. Unit, integration and security-oriented tests.
+16. Gas measurement for critical operations.
 
-Performance calculations shall account for relevant deposits, withdrawals, fees, asset valuations and available transaction costs.
+## 6.2 Explicitly Excluded from Current MVP
 
-Calculation methodologies, assumptions and limitations shall be documented.
-
-Missing information shall not be represented as zero financial activity or guaranteed profitability.
-
-### NFR-10: Transparency
-
-The system shall clearly distinguish between verified identity, authenticated activity, calculated financial metrics and unobserved activities.
-
-Identity verification shall not be represented as proof of professional competence, financial safety or future profitability.
-
-### NFR-11: Maintainability
-
-The system shall follow a modular, understandable and documented development approach.
-
-Individual components shall be independently testable wherever practical.
-
-### NFR-12: Extensibility
-
-The system shall support future integrations with additional participating pools, vaults, verification providers and liquidity management protocols.
-
-### NFR-13: Usability
-
-The liquidity provider dashboard shall present complex financial information in an understandable manner through clear terminology, graphical representations and consistent performance metrics.
-
----
-
-## 6. Scope and Non-Goals
-
-### 6.1 In Scope — Minimum Viable Product
-
-- Persistent curator identity registration.
-- Simulated trusted identity verification.
-- Multiple authorized wallets per curator.
-- Wallet linking, removal and replacement.
-- Curator authentication and operation attribution.
-- One Curator Passport Uniswap v4 hook.
-- Integration with a participating Uniswap v4 pool.
-- Tracking supported liquidity addition and removal operations.
-- Historical curator activity records.
-- Basic position lifecycle tracking.
-- Basic financial performance calculations using available data.
-- A liquidity provider-facing dashboard.
-- Basic curator comparison.
-- Security testing of identity and attribution functionality.
-- Measurement of additional hook gas consumption.
-- Preservation of standard swap behavior and legitimate withdrawal functionality.
-
-### 6.2 Out of Scope — Future Development
-
-- Production-grade government identity verification.
-- Production KYC and regulatory compliance infrastructure.
-- Zero-knowledge identity verification.
-- Universal interception of Uniswap v4 transactions.
-- Mandatory integration across all liquidity pools.
-- Cross-chain curator identity aggregation.
-- Complete liquidity management vault infrastructure.
-- Custody of liquidity provider funds.
-- Automated trading or liquidity management strategies.
+- Frontend and user dashboard.
+- Public curator profile pages.
+- LP-facing curator comparison interface.
+- Production KYC integration.
+- Production zero-knowledge identity verification.
+- Universal interception of all Uniswap pools.
+- Cross-chain identity.
+- Custodial vault infrastructure.
+- Automatic liquidity management or trading.
 - AI-generated financial recommendations.
-- Guaranteed profitability.
-- Complete concealment of publicly observable trading strategies.
-- Production-grade financial data infrastructure.
-- Formal security verification and external security audits.
-- Automatic prevention of all forms of financial misconduct.
+- Guaranteed profitability or risk-free liquidity management.
+- Production-grade data infrastructure.
+- Formal third-party security audit.
 
----
+These are potential future extensions, not acceptance criteria for the current MVP.
 
-## 7. Acceptance Criteria
+# 7. Acceptance Criteria
 
-The initial prototype shall be considered complete when the following outcomes can be demonstrated.
+## AC-01: Curator Registration
 
-| ID | Scenario | Expected Outcome |
-| --- | --- | --- |
-| AC-01 | A curator completes simulated identity verification | A unique and persistent curator identity is created |
-| AC-02 | A curator authorizes an additional wallet | Both wallets are associated with the same curator identity |
-| AC-03 | A curator adds liquidity through a supported integration | The operation is authenticated, attributed and recorded |
-| AC-04 | A curator removes liquidity | The operation and corresponding position history are updated |
-| AC-05 | An unauthorized wallet attempts to impersonate a curator | The attempted attribution is rejected |
-| AC-06 | A curator replaces an authorized wallet | Existing historical records remain associated with the curator |
-| AC-07 | A liquidity provider accesses the dashboard | Curator identity, activity and supported performance metrics are displayed |
-| AC-08 | An ordinary trader performs a swap | Standard swap functionality and pricing behavior remain unaffected |
-| AC-09 | A liquidity operation reverts | No successful activity record is created |
-| AC-10 | An unauthorized entity attempts to modify wallet associations | The attempted modification is rejected |
-| AC-11 | A curator's wallet authorization is revoked | The revoked wallet cannot authorize new curator-attributed operations |
-| AC-12 | A legitimate position owner requests a withdrawal | The withdrawal is not improperly blocked by curator verification restrictions |
-| AC-13 | Multiple curator records are available | An LP can compare their supported historical metrics |
-| AC-14 | Financial valuation data is unavailable | Unsupported metrics are identified as unavailable |
-| AC-15 | Hook-enabled operations are benchmarked | Additional gas consumption is measured and documented |
+Given an unregistered curator, when a valid registration is submitted, the system shall create a unique persistent Curator ID.
 
----
+## AC-02: Duplicate Identity Prevention
 
-## 8. Edge Cases and Exceptional Scenarios
+Given an already registered identity or identity credential, the system shall reject an invalid duplicate registration according to the prototype's verification policy.
 
-### EC-01: Duplicate Identity Registration
+## AC-03: Wallet Authorization
 
-**Scenario:** A previously verified identity credential attempts to register another curator identity.
+Given a registered curator, when a valid wallet-control authorization is submitted, the wallet shall become associated with that curator.
 
-**Expected behavior:** The system rejects duplicate registration within the supported verification model.
+## AC-04: Unauthorized Wallet Rejection
 
-### EC-02: Duplicate Wallet Association
+Given a wallet that has not been validly authorized, the system shall reject attempts to associate it with a curator.
 
-**Scenario:** A wallet already associated with one curator attempts to register under another curator identity.
+## AC-05: Wallet Replacement
 
-**Expected behavior:** The system rejects conflicting wallet associations.
+Given a curator with an existing authorized wallet, when that wallet is revoked and a replacement is authorized, the Curator ID and historical activity shall remain unchanged.
 
-### EC-03: Unauthorized Wallet Linking
+## AC-06: Unauthorized Attribution Rejection
 
-**Scenario:** An attacker attempts to associate a wallet without appropriate authorization or proof of ownership.
+Given an operation without valid curator authorization, the system shall not attribute the operation to that curator.
 
-**Expected behavior:** The operation is rejected.
+## AC-07: Position Enrollment
 
-### EC-04: Compromised Wallet
+Given a valid LP or position-owner authorization, the system shall associate the specified supported position with the selected curator.
 
-**Scenario:** An authorized curator wallet becomes compromised.
+Enrollment shall not independently grant PositionManager permissions.
 
-**Expected behavior:** An appropriately authorized recovery mechanism can revoke the compromised wallet without deleting the curator's historical records.
+## AC-08: Valid Liquidity Operation
 
-### EC-05: Revoked Curator Identity
+Given a valid supported liquidity operation with valid curator authorization, the hook shall process the operation and expose the corresponding activity evidence.
 
-**Scenario:** A curator loses verified status.
+## AC-09: Reverted Operation
 
-**Expected behavior:** New verified curator attribution is prevented while historical records remain accessible.
+Given a liquidity operation that reverts, the system shall not retain a successful activity record for that operation.
 
-### EC-06: Fabricated Curator Attribution
+## AC-10: Historical Preservation
 
-**Scenario:** An unauthorized caller supplies another curator's identity during a liquidity operation.
+Given a curator wallet or position enrollment that is revoked, previously recorded activity shall remain retrievable.
 
-**Expected behavior:** The system rejects the fabricated attribution.
+## AC-11: Legitimate LP Withdrawal
 
-### EC-07: Untrusted Intermediary
+Given an enrolled position, the LP shall remain able to withdraw liquidity through the supported PositionManager flow even if curator authorization is unavailable or revoked.
 
-**Scenario:** An external intermediary attempts to execute an operation while falsely claiming to represent a verified curator.
+The withdrawal shall not be falsely attributed to the curator.
 
-**Expected behavior:** Attribution is rejected unless the intermediary provides the required authentication.
+## AC-12: Position Closure
 
-### EC-08: Reverted Liquidity Operation
+Given a position that has been fully closed, the system shall preserve its historical activity and reflect its closed lifecycle state.
 
-**Scenario:** A supported operation fails after initial verification.
+## AC-13: Performance Commitment
 
-**Expected behavior:** The operation is not included in successful historical activity records.
+Given a valid performance dataset, an authorized publisher shall be able to publish its commitment on-chain.
 
-### EC-09: Duplicate Event Processing
+The system shall reject unauthorized commitment publication.
 
-**Scenario:** The same blockchain event is processed multiple times by the off-chain activity tracking system.
+## AC-14: Commitment Verification
 
-**Expected behavior:** The historical record and financial calculations remain free from duplication.
+Given a published commitment and a valid inclusion proof, the system shall be able to verify that the supplied record belongs to the committed dataset.
 
-### EC-10: Blockchain Reorganization
+This shall not be represented as proof of financial calculation correctness or dataset completeness.
 
-**Scenario:** Previously observed activity is removed or changed due to a blockchain reorganization.
+## AC-15: Missing Valuation Data
 
-**Expected behavior:** The tracking system reconciles affected records with the canonical blockchain history.
+Given incomplete or unavailable valuation data, the financial processing component shall identify the affected metric as unavailable or incomplete rather than fabricate a value.
 
-### EC-11: Partial Position Withdrawal
+## AC-16: Duplicate Activity Processing
 
-**Scenario:** A curator removes only a portion of an existing liquidity position.
+Given the same activity event is processed more than once by the off-chain data layer, the system shall avoid creating duplicate historical records.
 
-**Expected behavior:** The system records the partial withdrawal without incorrectly marking the entire position as closed.
+## AC-17: Gas Measurement
 
-### EC-12: Complete Position Closure
+The project shall measure gas usage for important registration, wallet authorization, enrollment, liquidity callback and commitment operations.
 
-**Scenario:** All liquidity is removed from a position.
+# 8. Edge Cases and Failure Scenarios
 
-**Expected behavior:** The system records the position as closed while preserving its historical activity.
+## EC-01: Duplicate Curator Registration
 
-### EC-13: Missing Financial Data
+Two registration attempts use the same identity credential.
 
-**Scenario:** Reliable asset valuation or transaction cost information is unavailable.
+The system must apply the identity uniqueness policy and prevent unauthorized duplicate identities.
 
-**Expected behavior:** Affected financial metrics are marked as incomplete or unavailable rather than fabricated.
+## EC-02: Duplicate Wallet Association
 
-### EC-14: Activity Outside Participating Pools
+A wallet already associated with one curator attempts to associate with another curator.
 
-**Scenario:** A curator performs activities through pools or protocols not integrated with Curator Passport.
+The system must reject the conflicting association.
 
-**Expected behavior:** The system does not claim to have observed or verified these activities.
+## EC-03: Unauthorized Wallet Linking
 
-### EC-15: Curator Without Historical Activity
+An attacker attempts to associate a wallet they do not control with a curator.
 
-**Scenario:** A newly registered curator has no liquidity management history.
+The system must reject the association.
 
-**Expected behavior:** The dashboard displays verified identity status separately from the absence of historical performance data.
+## EC-04: Compromised Wallet
 
-### EC-16: Negative Financial Performance
+A curator's authorized wallet is compromised.
 
-**Scenario:** A curator experiences financial losses.
+The curator or permitted administrator must be able to revoke it and authorize a replacement without losing historical activity.
 
-**Expected behavior:** Negative performance is displayed accurately and is not omitted from historical records.
+## EC-05: Revoked Curator
 
-### EC-17: Capital Deposits and Withdrawals
+A curator's verification or authorization status is revoked while positions remain enrolled.
 
-**Scenario:** Additional capital enters or exits a managed position.
+The system must prevent new curator-attributed actions that require the revoked status while preserving legitimate LP exit functionality.
 
-**Expected behavior:** Capital movements are distinguished from investment profits and losses.
+## EC-06: Fabricated Attribution
 
-### EC-18: Off-Chain Service Failure
+An attacker attempts to attribute another wallet's operation to a curator.
 
-**Scenario:** The dashboard or activity tracking service becomes temporarily unavailable.
+The system must reject invalid attribution.
 
-**Expected behavior:** Existing on-chain evidence remains intact and historical records can be reconstructed after service recovery.
+## EC-07: Untrusted Intermediary
 
----
+A liquidity operation passes through an intermediary or multicall contract.
 
-## 9. Assumptions and Dependencies
+The system must not assume that the callback's immediate caller is necessarily the human operator or curator.
 
-- The prototype operates within participating Uniswap v4 pools.
-- Curator attribution requires an authenticated integration path.
-- Identity verification in the prototype depends on a simulated trusted verifier.
-- The system cannot independently discover every wallet owned by a curator.
-- Financial performance analysis depends on the availability of reliable activity and valuation data.
-- The security of underlying vaults, pools and external protocols remains outside the direct guarantees of Curator Passport.
-- Functional feasibility and precise implementation details shall be validated during the technical feasibility research phase.
-- Advanced financial metrics, compromised-wallet recovery and blockchain reorganization handling may be deferred depending on technical feasibility and development time constraints.
+The MVP shall explicitly define which execution paths it supports. Unsupported paths must not receive fabricated curator attribution.
 
----
+## EC-08: Replayed Authorization
 
-## 10. Success Definition
+An attacker reuses a previously valid authorization payload.
 
-Curator Passport shall successfully demonstrate that a professional liquidity curator can establish a persistent verified identity, execute authenticated liquidity management operations, maintain a verifiable historical track record across authorized wallet changes and present supported financial performance information to liquidity providers.
+The system must reject replayed or expired authorization.
 
-The prototype shall demonstrate how Uniswap v4 hooks can contribute to a standardized identity and accountability infrastructure without unnecessarily interfering with ordinary protocol operations.
+## EC-09: Reverted Liquidity Operation
 
-The system shall improve transparency and accountability without claiming to guarantee financial performance or eliminate all investment risks.
+A liquidity operation fails during execution.
 
----
+No successful activity record shall be retained for the reverted operation.
+
+## EC-10: Duplicate Event Processing
+
+An off-chain indexer processes the same event more than once.
+
+The data layer must prevent duplicate activity records.
+
+## EC-11: Chain Reorganization
+
+An indexed event is later removed or replaced due to a chain reorganization.
+
+The data layer must support reconciliation with canonical chain state.
+
+## EC-12: Partial Liquidity Removal
+
+A position undergoes multiple partial removals.
+
+The system must preserve the correct lifecycle and historical operation sequence.
+
+## EC-13: Full Position Closure
+
+A position is completely closed.
+
+The system must preserve its historical record and must not depend on the continued existence of an active position NFT during every hook callback.
+
+## EC-14: Position Ownership Transfer
+
+An enrolled position is transferred to another owner.
+
+The system must not assume the previous owner's enrollment or authorization remains valid for the new owner.
+
+The exact transfer and re-enrollment behavior must be defined during technical design.
+
+## EC-15: Missing Financial Data
+
+A required token valuation or accounting input is unavailable.
+
+Affected metrics must be identified as incomplete or unavailable.
+
+## EC-16: Out-of-Scope Activity
+
+An operation occurs on a pool or through an execution path not supported by the MVP.
+
+The system must not claim that the operation was authenticated or tracked if it cannot establish that fact.
+
+## EC-17: No Historical Activity
+
+A registered curator has no supported liquidity activity.
+
+The system must represent the absence of activity without inventing performance data.
+
+## EC-18: Negative Performance
+
+A curator has negative realized or unrealized performance.
+
+The system must preserve and report negative outcomes accurately rather than suppressing them.
+
+## EC-19: LP Withdrawal During Curator Revocation
+
+An LP attempts to remove liquidity after the curator's authorization has been revoked.
+
+The LP's legitimate withdrawal must remain possible.
+
+## EC-20: Off-Chain Service Failure
+
+The indexer or analytics component becomes unavailable.
+
+Legitimate on-chain liquidity operations must not depend on the availability of that service.
+
+## EC-21: Unauthorized Performance Publication
+
+An unapproved publisher attempts to publish a performance commitment.
+
+The system must reject the publication.
+
+## EC-22: Invalid Performance Proof
+
+A supplied inclusion proof does not correspond to the published commitment.
+
+The verification process must reject the proof.
+
+# 9. Assumptions and Dependencies
+
+1. The MVP will use the Uniswap v4 architecture and pinned dependencies selected by the project.
+2. The prototype will use a simulated trusted identity verifier.
+3. The MVP will support a deliberately limited set of Uniswap v4 liquidity operations.
+4. The system will not attempt to intercept or authenticate every possible Uniswap v4 execution path.
+5. The curator identity registry will be the source of truth for curator identities and wallet associations.
+6. The hook will rely on explicit authorization and verified execution context rather than assuming callback sender identity proves curator identity.
+7. PositionManager ownership and approvals will remain separate from Curator Passport attribution authorization.
+8. Financial calculations may rely on an off-chain indexing and valuation component.
+9. The performance commitment mechanism will establish dataset integrity, not independently certify financial correctness.
+10. The MVP will prioritize contract correctness, authorization, activity evidence and test coverage over frontend development.
+
+# 10. Definition of Success
+
+The MVP will be considered successful when:
+
+1. A curator can register a persistent identity.
+2. A curator can verify their identity through the simulated verifier.
+3. Multiple wallets can be securely associated with that identity.
+4. Wallet authorization can be revoked or replaced without losing historical records.
+5. An LP can explicitly enroll a supported position with a curator.
+6. Supported curator liquidity operations can be authenticated and attributed.
+7. Unauthorized attribution and replay attempts are rejected.
+8. Historical activity remains available after revocation, wallet changes and position closure.
+9. Legitimate LP withdrawals remain possible independently of curator authorization.
+10. A performance dataset can be committed on-chain and its inclusion proofs verified.
+11. Core contracts pass unit and integration tests.
+12. Important edge cases and security assumptions are covered by tests.
+13. Gas usage for critical operations is measured and documented.
+
+**The primary success criterion is not a polished user interface. It is a technically sound, testable and verifiable identity, authorization and activity-accountability system for Uniswap v4 liquidity curators.**
