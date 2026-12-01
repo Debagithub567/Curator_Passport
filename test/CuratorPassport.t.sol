@@ -1,10 +1,10 @@
-
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
 
 import {Test} from "forge-std/Test.sol";
 import {CuratorPassport} from "../src/CuratorPassport.sol";
 import {MockPositionManager} from "./mocks/MockPositionManager.sol";
+
 contract CuratorPassportTest is Test {
     CuratorPassport passport;
     MockPositionManager positionManager;
@@ -15,26 +15,26 @@ contract CuratorPassportTest is Test {
     address constant BOB = address(4);
 
     function setUp() public {
-    vm.prank(ADMIN);
-    passport = new CuratorPassport(VERIFIER);
+        vm.prank(ADMIN);
+        passport = new CuratorPassport(VERIFIER);
 
-    positionManager = new MockPositionManager();
+        positionManager = new MockPositionManager();
     }
 
     function registerVerifiedCurator() internal returns (bytes32 curatorId) {
-    vm.prank(ALICE);
-    curatorId = passport.registerCurator();
+        vm.prank(ALICE);
+        curatorId = passport.registerCurator();
 
-    vm.prank(VERIFIER);
-    passport.verifyCurator(curatorId);
+        vm.prank(VERIFIER);
+        passport.verifyCurator(curatorId);
     }
+
     // Test 1: A wallet can successfully register as a curator.
     function test_RegisterCuratorSuccessfully() public {
         vm.prank(ALICE);
         bytes32 curatorId = passport.registerCurator();
 
-        CuratorPassport.Curator memory curator =
-            passport.getCurator(curatorId);
+        CuratorPassport.Curator memory curator = passport.getCurator(curatorId);
 
         assertTrue(curator.registered);
     }
@@ -44,10 +44,7 @@ contract CuratorPassportTest is Test {
         vm.prank(ALICE);
         bytes32 curatorId = passport.registerCurator();
 
-        assertEq(
-            passport.walletToCuratorId(ALICE),
-            curatorId
-        );
+        assertEq(passport.walletToCuratorId(ALICE), curatorId);
     }
 
     // Test 3: A newly registered curator starts unverified.
@@ -55,8 +52,7 @@ contract CuratorPassportTest is Test {
         vm.prank(ALICE);
         bytes32 curatorId = passport.registerCurator();
 
-        CuratorPassport.Curator memory curator =
-            passport.getCurator(curatorId);
+        CuratorPassport.Curator memory curator = passport.getCurator(curatorId);
 
         assertFalse(curator.verified);
     }
@@ -67,9 +63,7 @@ contract CuratorPassportTest is Test {
         passport.registerCurator();
 
         vm.prank(ALICE);
-        vm.expectRevert(
-            CuratorPassport.CuratorAlreadyRegistered.selector
-        );
+        vm.expectRevert(CuratorPassport.CuratorAlreadyRegistered.selector);
         passport.registerCurator();
     }
 
@@ -83,7 +77,6 @@ contract CuratorPassportTest is Test {
 
         assertNotEq(aliceId, bobId);
     }
-
 
     // Test 6: Curator can authorize another wallet.
     function test_AuthorizeWalletSuccessfully() public {
@@ -104,8 +97,7 @@ contract CuratorPassportTest is Test {
         vm.prank(ALICE);
         passport.authorizeWallet(BOB);
 
-        CuratorPassport.Curator memory curator =
-            passport.getCurator(curatorId);
+        CuratorPassport.Curator memory curator = passport.getCurator(curatorId);
 
         assertEq(curator.walletCount, 2);
     }
@@ -129,9 +121,7 @@ contract CuratorPassportTest is Test {
         passport.authorizeWallet(BOB);
 
         vm.prank(ALICE);
-        vm.expectRevert(
-            CuratorPassport.WalletAlreadyAuthorized.selector
-        );
+        vm.expectRevert(CuratorPassport.WalletAlreadyAuthorized.selector);
         passport.authorizeWallet(BOB);
     }
 
@@ -141,9 +131,7 @@ contract CuratorPassportTest is Test {
         passport.registerCurator();
 
         vm.prank(BOB);
-        vm.expectRevert(
-            CuratorPassport.UnauthorizedCuratorWallet.selector
-        );
+        vm.expectRevert(CuratorPassport.UnauthorizedCuratorWallet.selector);
         passport.authorizeWallet(address(5));
     }
 
@@ -172,8 +160,7 @@ contract CuratorPassportTest is Test {
         vm.prank(ALICE);
         passport.revokeWallet(BOB);
 
-        CuratorPassport.Curator memory curator =
-            passport.getCurator(curatorId);
+        CuratorPassport.Curator memory curator = passport.getCurator(curatorId);
 
         assertEq(curator.walletCount, 1);
     }
@@ -184,12 +171,9 @@ contract CuratorPassportTest is Test {
         passport.registerCurator();
 
         vm.prank(ALICE);
-        vm.expectRevert(
-            CuratorPassport.WalletNotAuthorized.selector
-        );
+        vm.expectRevert(CuratorPassport.WalletNotAuthorized.selector);
         passport.revokeWallet(BOB);
     }
-
 
     // Test 14: Authorized verifier can verify a curator.
     function test_VerifyCuratorSuccessfully() public {
@@ -199,8 +183,7 @@ contract CuratorPassportTest is Test {
         vm.prank(VERIFIER);
         passport.verifyCurator(curatorId);
 
-        CuratorPassport.Curator memory curator =
-            passport.getCurator(curatorId);
+        CuratorPassport.Curator memory curator = passport.getCurator(curatorId);
 
         assertTrue(curator.verified);
     }
@@ -211,9 +194,7 @@ contract CuratorPassportTest is Test {
         bytes32 curatorId = passport.registerCurator();
 
         vm.prank(BOB);
-        vm.expectRevert(
-            CuratorPassport.UnauthorizedVerifier.selector
-        );
+        vm.expectRevert(CuratorPassport.UnauthorizedVerifier.selector);
         passport.verifyCurator(curatorId);
     }
 
@@ -222,9 +203,7 @@ contract CuratorPassportTest is Test {
         bytes32 unknownCuratorId = keccak256("UNKNOWN");
 
         vm.prank(VERIFIER);
-        vm.expectRevert(
-            CuratorPassport.CuratorNotFound.selector
-        );
+        vm.expectRevert(CuratorPassport.CuratorNotFound.selector);
         passport.verifyCurator(unknownCuratorId);
     }
 
@@ -237,12 +216,9 @@ contract CuratorPassportTest is Test {
         passport.verifyCurator(curatorId);
 
         vm.prank(VERIFIER);
-        vm.expectRevert(
-            CuratorPassport.CuratorAlreadyVerified.selector
-        );
+        vm.expectRevert(CuratorPassport.CuratorAlreadyVerified.selector);
         passport.verifyCurator(curatorId);
     }
-
 
     // Test 18: Current NFT owner can enroll a position.
     function test_EnrollPositionSuccessfully() public {
@@ -251,19 +227,11 @@ contract CuratorPassportTest is Test {
         positionManager.mint(ALICE, 1);
 
         vm.prank(ALICE);
-        passport.enrollPosition(
-            address(positionManager),
-            1,
-            curatorId
-        );
+        passport.enrollPosition(address(positionManager), 1, curatorId);
 
-        bytes32 positionKey = passport.computePositionKey(
-            address(positionManager),
-            1
-        );
+        bytes32 positionKey = passport.computePositionKey(address(positionManager), 1);
 
-        CuratorPassport.Enrollment memory enrollment =
-            passport.getEnrollment(positionKey);
+        CuratorPassport.Enrollment memory enrollment = passport.getEnrollment(positionKey);
 
         assertTrue(enrollment.active);
         assertEq(enrollment.curatorId, curatorId);
@@ -277,15 +245,9 @@ contract CuratorPassportTest is Test {
         positionManager.mint(ALICE, 1);
 
         vm.prank(BOB);
-        vm.expectRevert(
-            CuratorPassport.UnauthorizedPositionOwner.selector
-        );
+        vm.expectRevert(CuratorPassport.UnauthorizedPositionOwner.selector);
 
-        passport.enrollPosition(
-            address(positionManager),
-            1,
-            curatorId
-        );
+        passport.enrollPosition(address(positionManager), 1, curatorId);
     }
 
     // Test 20: An unverified curator cannot enroll a position.
@@ -296,15 +258,9 @@ contract CuratorPassportTest is Test {
         positionManager.mint(ALICE, 1);
 
         vm.prank(ALICE);
-        vm.expectRevert(
-            CuratorPassport.CuratorNotVerified.selector
-        );
+        vm.expectRevert(CuratorPassport.CuratorNotVerified.selector);
 
-        passport.enrollPosition(
-            address(positionManager),
-            1,
-            curatorId
-        );
+        passport.enrollPosition(address(positionManager), 1, curatorId);
     }
 
     // Test 21: A nonexistent curator cannot enroll a position.
@@ -314,15 +270,9 @@ contract CuratorPassportTest is Test {
         bytes32 unknownCuratorId = keccak256("UNKNOWN");
 
         vm.prank(ALICE);
-        vm.expectRevert(
-            CuratorPassport.CuratorNotFound.selector
-        );
+        vm.expectRevert(CuratorPassport.CuratorNotFound.selector);
 
-        passport.enrollPosition(
-            address(positionManager),
-            1,
-            unknownCuratorId
-        );
+        passport.enrollPosition(address(positionManager), 1, unknownCuratorId);
     }
 
     // Test 22: A zero PositionManager address is rejected.
@@ -330,15 +280,9 @@ contract CuratorPassportTest is Test {
         bytes32 curatorId = registerVerifiedCurator();
 
         vm.prank(ALICE);
-        vm.expectRevert(
-            CuratorPassport.InvalidPositionManager.selector
-        );
+        vm.expectRevert(CuratorPassport.InvalidPositionManager.selector);
 
-        passport.enrollPosition(
-            address(0),
-            1,
-            curatorId
-        );
+        passport.enrollPosition(address(0), 1, curatorId);
     }
 
     // Test 23: An already enrolled position cannot be enrolled again.
@@ -348,22 +292,12 @@ contract CuratorPassportTest is Test {
         positionManager.mint(ALICE, 1);
 
         vm.prank(ALICE);
-        passport.enrollPosition(
-            address(positionManager),
-            1,
-            curatorId
-        );
+        passport.enrollPosition(address(positionManager), 1, curatorId);
 
         vm.prank(ALICE);
-        vm.expectRevert(
-            CuratorPassport.PositionAlreadyEnrolled.selector
-        );
+        vm.expectRevert(CuratorPassport.PositionAlreadyEnrolled.selector);
 
-        passport.enrollPosition(
-            address(positionManager),
-            1,
-            curatorId
-        );
+        passport.enrollPosition(address(positionManager), 1, curatorId);
     }
 
     // Test 24: First enrollment starts at version 1.
@@ -373,19 +307,11 @@ contract CuratorPassportTest is Test {
         positionManager.mint(ALICE, 1);
 
         vm.prank(ALICE);
-        passport.enrollPosition(
-            address(positionManager),
-            1,
-            curatorId
-        );
+        passport.enrollPosition(address(positionManager), 1, curatorId);
 
-        bytes32 positionKey = passport.computePositionKey(
-            address(positionManager),
-            1
-        );
+        bytes32 positionKey = passport.computePositionKey(address(positionManager), 1);
 
-        CuratorPassport.Enrollment memory enrollment =
-            passport.getEnrollment(positionKey);
+        CuratorPassport.Enrollment memory enrollment = passport.getEnrollment(positionKey);
 
         assertEq(enrollment.version, 1);
     }
@@ -397,25 +323,14 @@ contract CuratorPassportTest is Test {
         positionManager.mint(ALICE, 1);
 
         vm.prank(ALICE);
-        passport.enrollPosition(
-            address(positionManager),
-            1,
-            curatorId
-        );
+        passport.enrollPosition(address(positionManager), 1, curatorId);
 
         vm.prank(ALICE);
-        passport.unenrollPosition(
-            address(positionManager),
-            1
-        );
+        passport.unenrollPosition(address(positionManager), 1);
 
-        bytes32 positionKey = passport.computePositionKey(
-            address(positionManager),
-            1
-        );
+        bytes32 positionKey = passport.computePositionKey(address(positionManager), 1);
 
-        CuratorPassport.Enrollment memory enrollment =
-            passport.getEnrollment(positionKey);
+        CuratorPassport.Enrollment memory enrollment = passport.getEnrollment(positionKey);
 
         assertFalse(enrollment.active);
         assertEq(enrollment.version, 2);
@@ -428,21 +343,12 @@ contract CuratorPassportTest is Test {
         positionManager.mint(ALICE, 1);
 
         vm.prank(ALICE);
-        passport.enrollPosition(
-            address(positionManager),
-            1,
-            curatorId
-        );
+        passport.enrollPosition(address(positionManager), 1, curatorId);
 
         vm.prank(BOB);
-        vm.expectRevert(
-            CuratorPassport.UnauthorizedPositionOwner.selector
-        );
+        vm.expectRevert(CuratorPassport.UnauthorizedPositionOwner.selector);
 
-        passport.unenrollPosition(
-            address(positionManager),
-            1
-        );
+        passport.unenrollPosition(address(positionManager), 1);
     }
 
     // Test 27: An inactive position cannot be unenrolled again.
@@ -452,27 +358,15 @@ contract CuratorPassportTest is Test {
         positionManager.mint(ALICE, 1);
 
         vm.prank(ALICE);
-        passport.enrollPosition(
-            address(positionManager),
-            1,
-            curatorId
-        );
+        passport.enrollPosition(address(positionManager), 1, curatorId);
 
         vm.prank(ALICE);
-        passport.unenrollPosition(
-            address(positionManager),
-            1
-        );
+        passport.unenrollPosition(address(positionManager), 1);
 
         vm.prank(ALICE);
-        vm.expectRevert(
-            CuratorPassport.PositionNotEnrolled.selector
-        );
+        vm.expectRevert(CuratorPassport.PositionNotEnrolled.selector);
 
-        passport.unenrollPosition(
-            address(positionManager),
-            1
-        );
+        passport.unenrollPosition(address(positionManager), 1);
     }
 
     // Test 28: Re-enrollment after unenrollment increments the version.
@@ -482,32 +376,17 @@ contract CuratorPassportTest is Test {
         positionManager.mint(ALICE, 1);
 
         vm.prank(ALICE);
-        passport.enrollPosition(
-            address(positionManager),
-            1,
-            curatorId
-        );
+        passport.enrollPosition(address(positionManager), 1, curatorId);
 
         vm.prank(ALICE);
-        passport.unenrollPosition(
-            address(positionManager),
-            1
-        );
+        passport.unenrollPosition(address(positionManager), 1);
 
         vm.prank(ALICE);
-        passport.enrollPosition(
-            address(positionManager),
-            1,
-            curatorId
-        );
+        passport.enrollPosition(address(positionManager), 1, curatorId);
 
-        bytes32 positionKey = passport.computePositionKey(
-            address(positionManager),
-            1
-        );
+        bytes32 positionKey = passport.computePositionKey(address(positionManager), 1);
 
-        CuratorPassport.Enrollment memory enrollment =
-            passport.getEnrollment(positionKey);
+        CuratorPassport.Enrollment memory enrollment = passport.getEnrollment(positionKey);
 
         assertTrue(enrollment.active);
         assertEq(enrollment.version, 3);
@@ -520,35 +399,22 @@ contract CuratorPassportTest is Test {
         positionManager.mint(ALICE, 1);
 
         vm.prank(ALICE);
-        passport.enrollPosition(
-            address(positionManager),
-            1,
-            curatorId
-        );
+        passport.enrollPosition(address(positionManager), 1, curatorId);
 
         positionManager.transferFrom(ALICE, BOB, 1);
 
         vm.prank(BOB);
-        passport.enrollPosition(
-            address(positionManager),
-            1,
-            curatorId
-        );
+        passport.enrollPosition(address(positionManager), 1, curatorId);
 
-        bytes32 positionKey = passport.computePositionKey(
-            address(positionManager),
-            1
-        );
+        bytes32 positionKey = passport.computePositionKey(address(positionManager), 1);
 
-        CuratorPassport.Enrollment memory enrollment =
-            passport.getEnrollment(positionKey);
+        CuratorPassport.Enrollment memory enrollment = passport.getEnrollment(positionKey);
 
         assertTrue(enrollment.active);
         assertEq(enrollment.enrolledOwner, BOB);
         assertEq(enrollment.version, 2);
     }
-    
-    
+
     // ---------------------------------------------------------------
     // Additional position enrollment edge-case tests
     // ---------------------------------------------------------------
@@ -608,9 +474,7 @@ contract CuratorPassportTest is Test {
         passport.enrollPosition(address(positionManager), 1, bobCuratorId);
 
         CuratorPassport.Enrollment memory enrollment =
-            passport.getEnrollment(
-                passport.computePositionKey(address(positionManager), 1)
-            );
+            passport.getEnrollment(passport.computePositionKey(address(positionManager), 1));
 
         assertEq(enrollment.curatorId, bobCuratorId);
         assertEq(enrollment.enrolledOwner, BOB);
@@ -679,8 +543,7 @@ contract CuratorPassportTest is Test {
         vm.prank(ALICE);
         passport.revokeWallet(address(5));
 
-        CuratorPassport.Curator memory curator =
-            passport.getCurator(curatorId);
+        CuratorPassport.Curator memory curator = passport.getCurator(curatorId);
 
         assertTrue(curator.registered);
         assertFalse(curator.verified);
@@ -711,8 +574,7 @@ contract CuratorPassportTest is Test {
 
         positionManager.mint(ALICE, 1);
 
-        bytes32 positionKey =
-            passport.computePositionKey(address(positionManager), 1);
+        bytes32 positionKey = passport.computePositionKey(address(positionManager), 1);
 
         vm.prank(ALICE);
         passport.enrollPosition(address(positionManager), 1, curatorId);
@@ -723,8 +585,7 @@ contract CuratorPassportTest is Test {
         vm.prank(ALICE);
         passport.enrollPosition(address(positionManager), 1, curatorId);
 
-        CuratorPassport.Enrollment memory enrollment =
-            passport.getEnrollment(positionKey);
+        CuratorPassport.Enrollment memory enrollment = passport.getEnrollment(positionKey);
 
         assertEq(enrollment.curatorId, curatorId);
         assertEq(enrollment.enrolledOwner, ALICE);
@@ -733,19 +594,12 @@ contract CuratorPassportTest is Test {
     }
 
     function test_DifferentPositionManagersHaveDifferentPositionKeys() public {
-        MockPositionManager secondPositionManager =
-            new MockPositionManager();
+        MockPositionManager secondPositionManager = new MockPositionManager();
 
-        bytes32 firstKey =
-            passport.computePositionKey(address(positionManager), 1);
+        bytes32 firstKey = passport.computePositionKey(address(positionManager), 1);
 
-        bytes32 secondKey =
-            passport.computePositionKey(address(secondPositionManager), 1);
+        bytes32 secondKey = passport.computePositionKey(address(secondPositionManager), 1);
 
         assertNotEq(firstKey, secondKey);
     }
-
-
-
-
 }

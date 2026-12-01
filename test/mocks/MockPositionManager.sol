@@ -1,4 +1,3 @@
-
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
 
@@ -14,11 +13,7 @@ contract MockPositionManager {
         owners[tokenId] = owner;
     }
 
-    function transferFrom(
-        address from,
-        address to,
-        uint256 tokenId
-    ) external {
+    function transferFrom(address from, address to, uint256 tokenId) external {
         require(owners[tokenId] == from, "Not token owner");
         require(to != address(0), "Invalid recipient");
 

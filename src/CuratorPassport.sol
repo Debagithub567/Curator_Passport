@@ -1,4 +1,3 @@
-
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
 
@@ -28,7 +27,6 @@ contract CuratorPassport {
     error InvalidPositionManager();
     error InvalidPositionOwner();
     error InvalidEnrollmentVersion();
-
 
     // =============================================================
     //                         STRUCTS
@@ -70,48 +68,23 @@ contract CuratorPassport {
     //                          EVENTS
     // =============================================================
 
-    event AdminTransferred(
-        address indexed previousAdmin,
-        address indexed newAdmin
-    );
+    event AdminTransferred(address indexed previousAdmin, address indexed newAdmin);
 
-    event VerifierUpdated(
-        address indexed verifier,
-        bool authorized
-    );
+    event VerifierUpdated(address indexed verifier, bool authorized);
 
-    event CuratorRegistered(
-        bytes32 indexed curatorId,
-        address indexed initialWallet
-    );
+    event CuratorRegistered(bytes32 indexed curatorId, address indexed initialWallet);
 
-    event CuratorVerified(
-        bytes32 indexed curatorId,
-        address indexed verifier
-    );
+    event CuratorVerified(bytes32 indexed curatorId, address indexed verifier);
 
-    event WalletAuthorized(
-        bytes32 indexed curatorId,
-        address indexed wallet
-    );
+    event WalletAuthorized(bytes32 indexed curatorId, address indexed wallet);
 
-    event WalletRevoked(
-        bytes32 indexed curatorId,
-        address indexed wallet
-    );
+    event WalletRevoked(bytes32 indexed curatorId, address indexed wallet);
 
     event PositionEnrolled(
-        bytes32 indexed positionKey,
-        bytes32 indexed curatorId,
-        address indexed owner,
-        uint64 enrollmentVersion
+        bytes32 indexed positionKey, bytes32 indexed curatorId, address indexed owner, uint64 enrollmentVersion
     );
 
-    event PositionUnenrolled(
-        bytes32 indexed positionKey,
-        bytes32 indexed curatorId,
-        uint64 enrollmentVersion
-    );
+    event PositionUnenrolled(bytes32 indexed positionKey, bytes32 indexed curatorId, uint64 enrollmentVersion);
 
     // =============================================================
     //                       CONSTRUCTOR
@@ -146,10 +119,7 @@ contract CuratorPassport {
         emit AdminTransferred(previousAdmin, newAdmin);
     }
 
-    function setVerifier(
-        address verifier,
-        bool authorized
-    ) external onlyAdmin {
+    function setVerifier(address verifier, bool authorized) external onlyAdmin {
         if (verifier == address(0)) revert InvalidWallet();
 
         verifiers[verifier] = authorized;
@@ -168,19 +138,12 @@ contract CuratorPassport {
 
         uint256 curatorNumber = nextCuratorNumber++;
 
-        curatorId = keccak256(
-            abi.encode(
-                block.chainid,
-                address(this),
-                curatorNumber
-            )
-        );
+        curatorId = keccak256(abi.encode(block.chainid, address(this), curatorNumber));
 
         // Defensive collision/zero-value check.
         if (curatorId == bytes32(0) || curators[curatorId].registered) {
             revert CuratorAlreadyRegistered();
         }
-        
 
         curators[curatorId] = Curator({
             registered: true,
@@ -262,28 +225,15 @@ contract CuratorPassport {
     //                    POSITION IDENTIFICATION
     // =============================================================
 
-    function computePositionKey(
-        address positionManager,
-        uint256 tokenId
-    ) public view returns (bytes32) {
-        return keccak256(
-            abi.encode(
-                block.chainid,
-                positionManager,
-                tokenId
-            )
-        );
+    function computePositionKey(address positionManager, uint256 tokenId) public view returns (bytes32) {
+        return keccak256(abi.encode(block.chainid, positionManager, tokenId));
     }
 
     // =============================================================
     //                    POSITION ENROLLMENT
     // =============================================================
 
-    function enrollPosition(
-        address positionManager,
-        uint256 tokenId,
-        bytes32 curatorId
-    ) external {
+    function enrollPosition(address positionManager, uint256 tokenId, bytes32 curatorId) external {
         if (positionManager == address(0)) {
             revert InvalidPositionManager();
         }
@@ -295,9 +245,7 @@ contract CuratorPassport {
 
         address currentOwner = address(0);
 
-        try IERC721Owner(positionManager).ownerOf(tokenId)
-            returns (address owner)
-        {
+        try IERC721Owner(positionManager).ownerOf(tokenId) returns (address owner) {
             currentOwner = owner;
         } catch {
             revert InvalidPositionOwner();
@@ -307,19 +255,13 @@ contract CuratorPassport {
             revert UnauthorizedPositionOwner();
         }
 
-        bytes32 positionKey = computePositionKey(
-            positionManager,
-            tokenId
-        );
+        bytes32 positionKey = computePositionKey(positionManager, tokenId);
 
         Enrollment storage enrollment = enrollments[positionKey];
 
         // An active enrollment belonging to the current owner must first
         // be explicitly removed. A new NFT owner may replace a stale one.
-        if (
-            enrollment.active &&
-            enrollment.enrolledOwner == currentOwner
-        ) {
+        if (enrollment.active && enrollment.enrolledOwner == currentOwner) {
             revert PositionAlreadyEnrolled();
         }
 
@@ -333,27 +275,17 @@ contract CuratorPassport {
         enrollment.enrolledOwner = currentOwner;
         enrollment.active = true;
 
-        emit PositionEnrolled(
-            positionKey,
-            curatorId,
-            currentOwner,
-            enrollment.version
-        );
+        emit PositionEnrolled(positionKey, curatorId, currentOwner, enrollment.version);
     }
 
-    function unenrollPosition(
-        address positionManager,
-        uint256 tokenId
-    ) external {
+    function unenrollPosition(address positionManager, uint256 tokenId) external {
         if (positionManager == address(0)) {
             revert InvalidPositionManager();
         }
 
         address currentOwner = address(0);
 
-        try IERC721Owner(positionManager).ownerOf(tokenId)
-            returns (address owner)
-        {
+        try IERC721Owner(positionManager).ownerOf(tokenId) returns (address owner) {
             currentOwner = owner;
         } catch {
             revert InvalidPositionOwner();
@@ -363,10 +295,7 @@ contract CuratorPassport {
             revert UnauthorizedPositionOwner();
         }
 
-        bytes32 positionKey = computePositionKey(
-            positionManager,
-            tokenId
-        );
+        bytes32 positionKey = computePositionKey(positionManager, tokenId);
 
         Enrollment storage enrollment = enrollments[positionKey];
 
@@ -383,34 +312,22 @@ contract CuratorPassport {
         enrollment.curatorId = bytes32(0);
         enrollment.enrolledOwner = address(0);
 
-        emit PositionUnenrolled(
-            positionKey,
-            previousCuratorId,
-            enrollment.version
-        );
+        emit PositionUnenrolled(positionKey, previousCuratorId, enrollment.version);
     }
 
     // =============================================================
     //                    READ-ONLY FUNCTIONS
     // =============================================================
 
-    function isAuthorizedWallet(
-        address wallet,
-        bytes32 curatorId
-    ) external view returns (bool) {
-        return walletToCuratorId[wallet] == curatorId &&
-            curators[curatorId].registered;
+    function isAuthorizedWallet(address wallet, bytes32 curatorId) external view returns (bool) {
+        return walletToCuratorId[wallet] == curatorId && curators[curatorId].registered;
     }
 
-    function getCurator(
-        bytes32 curatorId
-    ) external view returns (Curator memory) {
+    function getCurator(bytes32 curatorId) external view returns (Curator memory) {
         return curators[curatorId];
     }
 
-    function getEnrollment(
-        bytes32 positionKey
-    ) external view returns (Enrollment memory) {
+    function getEnrollment(bytes32 positionKey) external view returns (Enrollment memory) {
         return enrollments[positionKey];
     }
 }
