@@ -18,7 +18,12 @@ import {HookMiner} from "v4-periphery/test/shared/HookMiner.sol";
 import {DeployPermit2} from "permit2/test/utils/DeployPermit2.sol";
 import {IAllowanceTransfer} from "permit2/src/interfaces/IAllowanceTransfer.sol";
 import {CuratorPassport} from "../src/CuratorPassport.sol";
+import {Hooks} from "@uniswap/v4-core/src/libraries/Hooks.sol";
+import {CustomRevert} from "@uniswap/v4-core/src/libraries/CustomRevert.sol";
+import {Planner, Plan} from "v4-periphery/test/shared/Planner.sol";
+import {Actions} from "v4-periphery/src/libraries/Actions.sol";
 import {ActivityPayload} from "./fixtures/ActivityPayload.sol";
+import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
 import {PoolId} from "@uniswap/v4-core/src/types/PoolId.sol";
 import {CuratorPassportHook} from "../src/CuratorPassportHook.sol";
 
@@ -96,20 +101,32 @@ contract CuratorPassportCanonicalTest is Deployers, LiquidityOperations {
 
     function test_CanonicalApprovedIncreaseAttributesExactContext() public {
         _approveBob();
+        (uint256 before0, uint256 before1) = _balances(bob);
         vm.recordLogs();
         vm.prank(bob);
         increaseLiquidity(tokenId, config, LIQUIDITY, "");
-        _assertActivity(vm.getRecordedLogs(), bob, int256(LIQUIDITY), 1);
+        ActivityPayload memory data = _assertClassified(vm.getRecordedLogs(), bob, int256(LIQUIDITY), 1, 0);
+        _assertBalanceDeltas(data, bob, before0, before1);
+        assertEq(data.feesAccrued0, 0);
+        assertEq(data.feesAccrued1, 0);
+        assertLt(data.amount0, 0);
+        assertLt(data.amount1, 0);
         assertEq(lpm.getPositionLiquidity(tokenId), 2 * LIQUIDITY);
         assertEq(IMsgSender(address(lpm)).msgSender(), address(0), "execution context must clear");
     }
 
     function test_CanonicalApprovedDecreaseAttributesExactContext() public {
         _approveBob();
+        (uint256 before0, uint256 before1) = _balances(bob);
         vm.recordLogs();
         vm.prank(bob);
         decreaseLiquidity(tokenId, config, LIQUIDITY / 2, "");
-        _assertActivity(vm.getRecordedLogs(), bob, -int256(LIQUIDITY / 2), 1);
+        ActivityPayload memory data = _assertClassified(vm.getRecordedLogs(), bob, -int256(LIQUIDITY / 2), 1, 0);
+        _assertBalanceDeltas(data, bob, before0, before1);
+        assertEq(data.feesAccrued0, 0);
+        assertEq(data.feesAccrued1, 0);
+        assertGt(data.amount0, 0);
+        assertGt(data.amount1, 0);
         assertEq(lpm.getPositionLiquidity(tokenId), LIQUIDITY / 2);
     }
 
@@ -120,7 +137,7 @@ contract CuratorPassportCanonicalTest is Deployers, LiquidityOperations {
         assertEq(lpm.getPositionLiquidity(tokenId), LIQUIDITY);
     }
 
-    function test_ApprovedNoncuratorOperationSucceedsWithoutAttribution() public {
+    function test_ApprovedNoncuratorOperationIsUnattributable() public {
         address other = makeAddr("noncurator");
         _fundAndApprove(other);
         vm.prank(alice);
@@ -142,7 +159,7 @@ contract CuratorPassportCanonicalTest is Deployers, LiquidityOperations {
         assertEq(lpm.getPositionLiquidity(tokenId), 2 * LIQUIDITY);
     }
 
-    function test_LPFullExitAfterCuratorRevocationReturnsTokensWithoutAttribution() public {
+    function test_LPFullExitAfterCuratorRevocationIsClassifiedAsLP() public {
         _approveBob();
         _revokeBob();
         uint256 before0 = IERC20(Currency.unwrap(currency0)).balanceOf(alice);
@@ -222,7 +239,7 @@ contract CuratorPassportCanonicalTest is Deployers, LiquidityOperations {
         posm.ownerOf(tokenId);
     }
 
-    function test_DirectBurnWithLiquidityAllowsLPExitButOmitsAttribution() public {
+    function test_DirectBurnWithLiquidityAllowsExitAndIsUnattributable() public {
         _approveBob();
         uint256 before0 = IERC20(Currency.unwrap(currency0)).balanceOf(bob);
         uint256 before1 = IERC20(Currency.unwrap(currency1)).balanceOf(bob);
@@ -265,6 +282,311 @@ contract CuratorPassportCanonicalTest is Deployers, LiquidityOperations {
         vm.expectRevert(CuratorPassportHook.UnauthorizedPositionManager.selector);
         vm.prank(address(manager));
         passportHook.beforeAddLiquidity(bob, config.poolKey, params, "");
+    }
+
+    function test_AccruedFeesAreSeparateAndRemovalDeltasMatchSettlement() public {
+        _approveBob();
+        swap(config.poolKey, true, -int256(1e14), "");
+        (uint256 before0, uint256 before1) = _balances(bob);
+        vm.recordLogs();
+        vm.prank(bob);
+        decreaseLiquidity(tokenId, config, LIQUIDITY / 2, "");
+        ActivityPayload memory data = _assertClassified(vm.getRecordedLogs(), bob, -int256(LIQUIDITY / 2), 1, 0);
+        _assertBalanceDeltas(data, bob, before0, before1);
+        assertGt(data.feesAccrued0, 0);
+        assertEq(data.feesAccrued1, 0);
+        assertGt(int256(data.amount0) - int256(data.feesAccrued0), 0, "token0 principal received");
+        assertGt(int256(data.amount1) - int256(data.feesAccrued1), 0, "token1 principal received");
+    }
+
+    function test_FeesCanMakeAdditionNetToken0PositiveWithoutChangingOperationType() public {
+        _approveBob();
+        swap(config.poolKey, true, -int256(1e14), "");
+        (uint256 before0, uint256 before1) = _balances(bob);
+        vm.recordLogs();
+        vm.prank(bob);
+        increaseLiquidity(tokenId, config, 1e10, "");
+        ActivityPayload memory data = _assertClassified(vm.getRecordedLogs(), bob, int256(1e10), 1, 0);
+        _assertBalanceDeltas(data, bob, before0, before1);
+        assertGt(data.feesAccrued0, 0);
+        assertGt(data.amount0, 0, "accrued fees exceed token0 principal payment");
+        assertLt(int256(data.amount0) - int256(data.feesAccrued0), 0);
+        assertLt(data.amount1, 0);
+        assertEq(data.activityType, 0, "still a liquidity addition");
+    }
+
+    function test_ZeroLiquidityFeeCollectionRemainsOutsideActivityHistory() public {
+        _approveBob();
+        swap(config.poolKey, true, -int256(1e14), "");
+        (uint256 before0,) = _balances(bob);
+        vm.recordLogs();
+        vm.prank(bob);
+        decreaseLiquidity(tokenId, config, 0, "");
+        assertEq(_activityCount(vm.getRecordedLogs()), 0);
+        (uint256 after0,) = _balances(bob);
+        assertGt(after0, before0, "fee collection actually happened");
+        assertEq(lpm.getPositionLiquidity(tokenId), LIQUIDITY);
+    }
+
+    function test_ExplicitCuratorIntentSucceedsForExactEnrollment() public {
+        _approveBob();
+        vm.recordLogs();
+        vm.prank(bob);
+        increaseLiquidity(tokenId, config, LIQUIDITY, abi.encode(curatorId, uint64(1)));
+        _assertActivity(vm.getRecordedLogs(), bob, int256(LIQUIDITY), 1);
+    }
+
+    function test_ExplicitIntentRejectsWrongCurator() public {
+        _approveBob();
+        _expectHookRevert(IHooks.beforeAddLiquidity.selector, CuratorPassportHook.InvalidCuratorAttribution.selector);
+        vm.prank(bob);
+        increaseLiquidity(tokenId, config, LIQUIDITY, abi.encode(bytes32(uint256(42)), uint64(1)));
+    }
+
+    function test_ExplicitIntentRejectsStaleEnrollmentVersion() public {
+        _approveBob();
+        vm.prank(alice);
+        passport.unenrollPosition(address(lpm), tokenId);
+        vm.prank(alice);
+        passport.enrollPosition(address(lpm), tokenId, curatorId);
+        _expectHookRevert(IHooks.beforeAddLiquidity.selector, CuratorPassportHook.InvalidCuratorAttribution.selector);
+        vm.prank(bob);
+        increaseLiquidity(tokenId, config, LIQUIDITY, abi.encode(curatorId, uint64(1)));
+        vm.recordLogs();
+        vm.prank(bob);
+        increaseLiquidity(tokenId, config, LIQUIDITY, abi.encode(curatorId, uint64(3)));
+        _assertActivity(vm.getRecordedLogs(), bob, int256(LIQUIDITY), 3);
+    }
+
+    function test_ExplicitIntentAfterRevocationRevertsRatherThanDowngrading() public {
+        _approveBob();
+        _revokeBob();
+        vm.recordLogs();
+        _expectHookRevert(IHooks.beforeAddLiquidity.selector, CuratorPassportHook.InvalidCuratorAttribution.selector);
+        vm.prank(bob);
+        increaseLiquidity(tokenId, config, LIQUIDITY, abi.encode(curatorId, uint64(1)));
+        assertEq(_activityCount(vm.getRecordedLogs()), 0);
+        assertEq(lpm.getPositionLiquidity(tokenId), LIQUIDITY);
+    }
+
+    function test_LPExplicitCuratorIntentFailsButOrdinaryExitSucceeds() public {
+        _expectHookRevert(IHooks.beforeRemoveLiquidity.selector, CuratorPassportHook.InvalidCuratorAttribution.selector);
+        vm.prank(alice);
+        decreaseLiquidity(tokenId, config, LIQUIDITY, abi.encode(curatorId, uint64(1)));
+        vm.recordLogs();
+        vm.prank(alice);
+        decreaseLiquidity(tokenId, config, LIQUIDITY, "");
+        _assertClassified(vm.getRecordedLogs(), alice, -int256(LIQUIDITY), 0, 1);
+    }
+
+    function test_MalformedIntentRejectedWithoutEvidence() public {
+        _approveBob();
+        vm.recordLogs();
+        _expectHookRevert(IHooks.beforeAddLiquidity.selector, CuratorPassportHook.InvalidHookData.selector);
+        vm.prank(bob);
+        increaseLiquidity(tokenId, config, LIQUIDITY, hex"010203");
+        assertEq(_activityCount(vm.getRecordedLogs()), 0);
+    }
+
+    function test_ExplicitBurnIntentCannotBypassMissingOwnership() public {
+        _approveBob();
+        _expectHookRevert(IHooks.beforeRemoveLiquidity.selector, CuratorPassportHook.InvalidCuratorAttribution.selector);
+        vm.prank(bob);
+        burn(tokenId, config, abi.encode(curatorId, uint64(1)));
+        assertEq(posm.ownerOf(tokenId), alice, "revert restores NFT ownership");
+        vm.recordLogs();
+        vm.prank(alice);
+        burn(tokenId, config, "");
+        _assertClassified(vm.getRecordedLogs(), alice, -int256(LIQUIDITY), 0, 2);
+    }
+
+    function test_OwnerWhoIsAuthorizedCuratorUsesCuratorClassificationFirst() public {
+        vm.prank(alice);
+        posm.transferFrom(alice, bob, tokenId);
+        vm.prank(bob);
+        passport.enrollPosition(address(lpm), tokenId, curatorId);
+        vm.recordLogs();
+        vm.prank(bob);
+        increaseLiquidity(tokenId, config, LIQUIDITY, "");
+        _assertActivity(vm.getRecordedLogs(), bob, int256(LIQUIDITY), 2);
+    }
+
+    function test_CurrentVerificationFlagIsRequiredForCuratorClassification() public {
+        _approveBob();
+        // The prototype has no verification revocation API. Simulate an
+        // unverified registry response to exercise this otherwise unreachable guard.
+        vm.mockCall(
+            address(passport),
+            abi.encodeWithSelector(passport.curators.selector, curatorId),
+            abi.encode(true, false, uint64(block.timestamp), uint32(2))
+        );
+        vm.recordLogs();
+        vm.prank(bob);
+        increaseLiquidity(tokenId, config, LIQUIDITY, "");
+        _assertClassified(vm.getRecordedLogs(), bob, int256(LIQUIDITY), 0, 2);
+        vm.clearMockedCalls();
+    }
+
+    function test_TransferAwayAndBackCanRestoreUnchangedEnrollmentEligibility() public {
+        address temporaryOwner = makeAddr("temporary owner");
+        vm.prank(alice);
+        posm.transferFrom(alice, temporaryOwner, tokenId);
+        vm.prank(temporaryOwner);
+        posm.transferFrom(temporaryOwner, alice, tokenId);
+        _approveBob();
+        vm.recordLogs();
+        vm.prank(bob);
+        increaseLiquidity(tokenId, config, LIQUIDITY, "");
+        _assertActivity(vm.getRecordedLogs(), bob, int256(LIQUIDITY), 1);
+    }
+
+    function test_MultipleOperationsEmitSeparateAfterRecordsWithoutContextLeakage() public {
+        _approveBob();
+        bytes memory calls = _twoOperationPlan(false);
+        vm.recordLogs();
+        vm.prank(bob);
+        lpm.modifyLiquidities(calls, block.timestamp);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        assertEq(_activityCount(logs), 2);
+        uint256 found;
+        bool coreEventSeen;
+        bytes32 coreTopic = keccak256("ModifyLiquidity(bytes32,address,int24,int24,int256,bytes32)");
+        for (uint256 i; i < logs.length; i++) {
+            if (logs[i].emitter == address(manager) && logs[i].topics[0] == coreTopic) coreEventSeen = true;
+            if (logs[i].emitter != address(passportHook) || logs[i].topics[0] != ACTIVITY_TOPIC) continue;
+            assertTrue(coreEventSeen, "activity must follow Core execution");
+            coreEventSeen = false;
+            ActivityPayload memory data = abi.decode(logs[i].data, (ActivityPayload));
+            assertEq(data.liquidityDelta, found == 0 ? int256(LIQUIDITY / 2) : -int256(LIQUIDITY / 4));
+            assertEq(data.activityType, found == 0 ? 0 : 1);
+            assertEq(data.attributionType, 0);
+            assertEq(data.enrollmentVersion, 1);
+            assertEq(data.operator, bob);
+            assertEq(logs[i].topics[1], curatorId);
+            found++;
+        }
+        assertEq(lpm.getPositionLiquidity(tokenId), LIQUIDITY + LIQUIDITY / 4);
+    }
+
+    function test_LaterBatchFailureRollsBackEarlierActivityEvidence() public {
+        _approveBob();
+        bytes memory calls = _twoOperationPlan(true);
+        vm.recordLogs();
+        vm.expectPartialRevert(SlippageCheck.MinimumAmountInsufficient.selector);
+        vm.prank(bob);
+        lpm.modifyLiquidities(calls, block.timestamp);
+        assertEq(_activityCount(vm.getRecordedLogs()), 0);
+        assertEq(lpm.getPositionLiquidity(tokenId), LIQUIDITY);
+    }
+
+    function test_UnenrolledOwnerMintIsClassifiedAsLP() public {
+        tokenId = lpm.nextTokenId();
+        (uint256 before0, uint256 before1) = _balances(alice);
+        vm.recordLogs();
+        vm.prank(alice);
+        mint(config, LIQUIDITY, alice, "");
+        ActivityPayload memory data = _assertClassified(vm.getRecordedLogs(), alice, int256(LIQUIDITY), 0, 1);
+        _assertBalanceDeltas(data, alice, before0, before1);
+        assertEq(posm.ownerOf(tokenId), alice);
+    }
+
+    function test_UnenrolledOwnerIncreaseHasZeroCuratorAndVersion() public {
+        vm.prank(alice);
+        passport.unenrollPosition(address(lpm), tokenId);
+        vm.recordLogs();
+        vm.prank(alice);
+        increaseLiquidity(tokenId, config, LIQUIDITY, "");
+        _assertClassified(vm.getRecordedLogs(), alice, int256(LIQUIDITY), 0, 1);
+    }
+
+    function test_AfterCallbacksAuthenticateBothPoolAndPositionManager() public {
+        ModifyLiquidityParams memory params = ModifyLiquidityParams(-120, 120, int256(LIQUIDITY), bytes32(tokenId));
+        vm.expectRevert(bytes4(keccak256("NotPoolManager()")));
+        passportHook.afterAddLiquidity(
+            address(lpm), config.poolKey, params, BalanceDelta.wrap(0), BalanceDelta.wrap(0), ""
+        );
+        vm.expectRevert(bytes4(keccak256("NotPoolManager()")));
+        passportHook.afterRemoveLiquidity(
+            address(lpm), config.poolKey, params, BalanceDelta.wrap(0), BalanceDelta.wrap(0), ""
+        );
+        vm.expectRevert(CuratorPassportHook.UnauthorizedPositionManager.selector);
+        vm.prank(address(manager));
+        passportHook.afterAddLiquidity(bob, config.poolKey, params, BalanceDelta.wrap(0), BalanceDelta.wrap(0), "");
+        vm.expectRevert(CuratorPassportHook.UnauthorizedPositionManager.selector);
+        vm.prank(address(manager));
+        passportHook.afterRemoveLiquidity(bob, config.poolKey, params, BalanceDelta.wrap(0), BalanceDelta.wrap(0), "");
+    }
+
+    function test_BatchAcrossPositionsDoesNotLeakCuratorClassification() public {
+        _approveBob();
+        uint256 secondToken = lpm.nextTokenId();
+        vm.prank(bob);
+        mint(config, LIQUIDITY, bob, "");
+        Plan memory plan = Planner.init();
+        plan.add(
+            Actions.INCREASE_LIQUIDITY,
+            abi.encode(tokenId, LIQUIDITY / 2, type(uint128).max, type(uint128).max, bytes(""))
+        );
+        plan.add(Actions.DECREASE_LIQUIDITY, abi.encode(secondToken, LIQUIDITY / 4, uint128(0), uint128(0), bytes("")));
+        bytes memory calls = plan.finalizeModifyLiquidityWithClose(config.poolKey);
+        vm.recordLogs();
+        vm.prank(bob);
+        lpm.modifyLiquidities(calls, block.timestamp);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        assertEq(_activityCount(logs), 2);
+        uint256 found;
+        for (uint256 i; i < logs.length; i++) {
+            if (logs[i].emitter != address(passportHook) || logs[i].topics[0] != ACTIVITY_TOPIC) continue;
+            ActivityPayload memory data = abi.decode(logs[i].data, (ActivityPayload));
+            assertEq(data.operator, bob);
+            assertEq(data.poolId, PoolId.unwrap(config.poolKey.toId()));
+            assertEq(logs[i].topics[1], found == 0 ? curatorId : bytes32(0));
+            assertEq(data.attributionType, found == 0 ? 0 : 1);
+            assertEq(data.enrollmentVersion, found == 0 ? 1 : 0);
+            assertEq(uint256(logs[i].topics[3]), found == 0 ? tokenId : secondToken);
+            assertEq(logs[i].topics[2], passport.computePositionKey(address(lpm), found == 0 ? tokenId : secondToken));
+            found++;
+        }
+    }
+
+    function _expectHookRevert(bytes4 callback, bytes4 reason) internal {
+        // Core wraps Hook errors; assert its complete envelope and inner cause.
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                CustomRevert.WrappedError.selector,
+                address(passportHook),
+                callback,
+                abi.encodeWithSelector(reason),
+                abi.encodeWithSelector(Hooks.HookCallFailed.selector)
+            )
+        );
+    }
+
+    function _twoOperationPlan(bool failSecond) internal view returns (bytes memory) {
+        Plan memory plan = Planner.init();
+        plan.add(
+            Actions.INCREASE_LIQUIDITY,
+            abi.encode(tokenId, LIQUIDITY / 2, type(uint128).max, type(uint128).max, bytes(""))
+        );
+        plan.add(
+            Actions.DECREASE_LIQUIDITY,
+            abi.encode(tokenId, LIQUIDITY / 4, failSecond ? type(uint128).max : uint128(0), uint128(0), bytes(""))
+        );
+        return plan.finalizeModifyLiquidityWithClose(config.poolKey);
+    }
+
+    function _balances(address wallet) internal view returns (uint256 amount0, uint256 amount1) {
+        return
+            (IERC20(Currency.unwrap(currency0)).balanceOf(wallet), IERC20(Currency.unwrap(currency1)).balanceOf(wallet));
+    }
+
+    function _assertBalanceDeltas(ActivityPayload memory data, address wallet, uint256 before0, uint256 before1)
+        internal
+        view
+    {
+        (uint256 after0, uint256 after1) = _balances(wallet);
+        assertEq(int256(data.amount0), int256(after0) - int256(before0));
+        assertEq(int256(data.amount1), int256(after1) - int256(before1));
     }
 
     function _revokeBob() internal {

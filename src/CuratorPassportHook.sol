@@ -211,7 +211,7 @@ contract CuratorPassportHook is ImmutableState, IHooks {
         attribution.attributionType = AttributionType.UNATTRIBUTABLE;
         if (attribution.operator == address(0)) return attribution;
 
-        address owner;
+        address owner = address(0);
         try positionManager.ownerOf(tokenId) returns (address currentOwner) {
             owner = currentOwner;
         } catch {
@@ -258,6 +258,9 @@ contract CuratorPassportHook is ImmutableState, IHooks {
         BalanceDelta feesAccrued,
         bytes calldata hookData
     ) internal {
+        // Pinned PoolManager performs no external calls between before/after
+        // liquidity callbacks. Re-read the same authenticated state instead of
+        // caching context that could leak between batched operations.
         Attribution memory attribution = _classify(uint256(params.salt));
         _validateIntent(attribution, hookData);
         // Fee-only pokes are deliberately outside this liquidity-change history.
