@@ -1,3 +1,7 @@
+> S1 implementation update: see [README.md](README.md) for the verified contract
+> behavior, wallet consent API, supported closure and current limitations.
+> This document retains the broader design; it is not an implementation checklist.
+
 
 # Curator Passport — High-Level Design
 

@@ -11,7 +11,9 @@ remappings = [
     "lib/v4-periphery/:@openzeppelin/contracts/=lib/v4-periphery/lib/v4-core/lib/openzeppelin-contracts/contracts/"
 ]
 
-# See more config options https://github.com/foundry-rs/foundry/blob/master/crates/config/README.md#all-options
+# Core uses its pinned default IR optimizer settings. Keep test entrypoints
+# non-IR to avoid inlining-related Yul stack errors; optimize their Core artifacts
+# too, so the normal runtime-size check remains meaningful.
 
 # Match the pinned periphery's smaller PositionManager compilation profile.
 additional_compiler_profiles = [
