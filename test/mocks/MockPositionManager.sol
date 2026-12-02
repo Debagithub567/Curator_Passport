@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.30;
+pragma solidity ^0.8.26;
 
 /// @notice Minimal ERC-721 ownership mock for Passport unit tests.
 /// @dev This is not a real Uniswap PositionManager.

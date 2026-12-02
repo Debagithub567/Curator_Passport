@@ -1,4 +1,3 @@
-
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
@@ -6,50 +5,30 @@ pragma solidity ^0.8.26;
 // Uniswap v4 test infrastructure — use the nested v4-core copy
 // ------------------------------------------------------------
 
-import {
-    Deployers
-} from "../lib/v4-periphery/lib/v4-core/test/utils/Deployers.sol";
+import {Deployers} from "../lib/v4-periphery/lib/v4-core/test/utils/Deployers.sol";
 
-import {
-    PoolModifyLiquidityTest
-} from "../lib/v4-periphery/lib/v4-core/src/test/PoolModifyLiquidityTest.sol";
+import {PoolModifyLiquidityTest} from "../lib/v4-periphery/lib/v4-core/src/test/PoolModifyLiquidityTest.sol";
 
-import {
-    HookMiner
-} from "../lib/v4-periphery/test/shared/HookMiner.sol";
+import {HookMiner} from "../lib/v4-periphery/test/shared/HookMiner.sol";
 
 // ------------------------------------------------------------
 // Uniswap v4 types — resolved through the nested v4-core copy
 // ------------------------------------------------------------
 
-import {
-    IPoolManager
-} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
+import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 
-import {
-    IHooks
-} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
+import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
 
-import {
-    Currency
-} from "@uniswap/v4-core/src/types/Currency.sol";
+import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
 
-import {
-    PoolKey
-} from "@uniswap/v4-core/src/types/PoolKey.sol";
+import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 
-import {
-    ModifyLiquidityParams
-} from "@uniswap/v4-core/src/types/PoolOperation.sol";
+import {ModifyLiquidityParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
 
-import {
-    BalanceDelta
-} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
+import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
 
 // Use the same forge-std copy inherited through Deployers.
-import {
-    Vm
-} from "../lib/v4-periphery/lib/v4-core/lib/forge-std/src/Vm.sol";
+import {Vm} from "../lib/v4-periphery/lib/v4-core/lib/forge-std/src/Vm.sol";
 
 // ------------------------------------------------------------
 // Project contracts
@@ -85,21 +64,14 @@ contract MockPositionManagerAdapter is PoolModifyLiquidityTest {
 
     address private activeSender;
 
-    constructor(IPoolManager manager_)
-        PoolModifyLiquidityTest(manager_)
-    {}
+    constructor(IPoolManager manager_) PoolModifyLiquidityTest(manager_) {}
 
-    function setPositionOwner(
-        uint256 tokenId,
-        address owner
-    ) external {
+    function setPositionOwner(uint256 tokenId, address owner) external {
         require(owner != address(0), "Zero owner");
         positionOwners[tokenId] = owner;
     }
 
-    function ownerOf(
-        uint256 tokenId
-    ) external view returns (address) {
+    function ownerOf(uint256 tokenId) external view returns (address) {
         address owner = positionOwners[tokenId];
 
         require(owner != address(0), "Unknown position");
@@ -116,22 +88,15 @@ contract MockPositionManagerAdapter is PoolModifyLiquidityTest {
      * @dev The inherited router implementation performs the actual
      *      unlock, liquidity modification and settlement.
      */
-    function executeLiquidityChange(
-        PoolKey memory key,
-        ModifyLiquidityParams memory params,
-        bytes memory hookData
-    ) external returns (BalanceDelta delta) {
+    function executeLiquidityChange(PoolKey memory key, ModifyLiquidityParams memory params, bytes memory hookData)
+        external
+        returns (BalanceDelta delta)
+    {
         require(activeSender == address(0), "Execution already active");
 
         activeSender = msg.sender;
 
-        delta = modifyLiquidity(
-            key,
-            params,
-            hookData,
-            false,
-            false
-        );
+        delta = modifyLiquidity(key, params, hookData, false, false);
 
         activeSender = address(0);
     }
@@ -202,9 +167,8 @@ contract CuratorPassportHookTest is Deployers {
         uint64 enrollmentVersion
     );
 
-    bytes32 internal constant ACTIVITY_TOPIC = keccak256(
-        "CuratorLiquidityActivity(bytes32,bytes32,uint256,address,uint8,int256,int24,int24,uint64)"
-    );
+    bytes32 internal constant ACTIVITY_TOPIC =
+        keccak256("CuratorLiquidityActivity(bytes32,bytes32,uint256,address,uint8,int256,int24,int24,uint64)");
 
     // --------------------------------------------------------
     // Test setup
@@ -228,45 +192,22 @@ contract CuratorPassportHookTest is Deployers {
         positionManager = new MockPositionManagerAdapter(manager);
 
         // 5. Mine a CREATE2 address with the Hook permission bits.
-        bytes memory constructorArgs = abi.encode(
-            manager,
-            address(passport),
-            address(positionManager)
-        );
+        bytes memory constructorArgs = abi.encode(manager, address(passport), address(positionManager));
 
-        (address predictedAddress, bytes32 salt) = HookMiner.find(
-            address(this),
-            uint160(0x0F00),
-            type(CuratorPassportHook).creationCode,
-            constructorArgs
-        );
+        (address predictedAddress, bytes32 salt) =
+            HookMiner.find(address(this), uint160(0x0F00), type(CuratorPassportHook).creationCode, constructorArgs);
 
         // 6. Deploy the Hook at the mined address.
-        hook = new CuratorPassportHook{salt: salt}(
-            manager,
-            address(passport),
-            address(positionManager)
-        );
+        hook = new CuratorPassportHook{salt: salt}(manager, address(passport), address(positionManager));
 
-        assertEq(
-            address(hook),
-            predictedAddress,
-            "Hook address mismatch"
-        );
+        assertEq(address(hook), predictedAddress, "Hook address mismatch");
 
         // 7. Initialize a pool using this Hook.
         poolKey = PoolKey({
-            currency0: currency0,
-            currency1: currency1,
-            fee: 3000,
-            tickSpacing: 60,
-            hooks: IHooks(address(hook))
+            currency0: currency0, currency1: currency1, fee: 3000, tickSpacing: 60, hooks: IHooks(address(hook))
         });
 
-        manager.initialize(
-            poolKey,
-            uint160(1) << 96
-        );
+        manager.initialize(poolKey, uint160(1) << 96);
 
         // 8. Register and verify the curator.
         vm.prank(curatorWallet);
@@ -284,23 +225,12 @@ contract CuratorPassportHookTest is Deployers {
     // TEST 1 — Authorized liquidity addition
     // --------------------------------------------------------
 
-    function test_AuthorizedCuratorLiquidityAdditionEmitsActivity()
-        public
-    {
+    function test_AuthorizedCuratorLiquidityAdditionEmitsActivity() public {
         _enrollPosition();
 
-        bytes32 positionKey = passport.computePositionKey(
-            address(positionManager),
-            TOKEN_ID
-        );
+        bytes32 positionKey = passport.computePositionKey(address(positionManager), TOKEN_ID);
 
-        vm.expectEmit(
-            true,
-            true,
-            true,
-            true,
-            address(hook)
-        );
+        vm.expectEmit(true, true, true, true, address(hook));
 
         emit CuratorLiquidityActivity(
             curatorId,
@@ -316,145 +246,85 @@ contract CuratorPassportHookTest is Deployers {
 
         vm.prank(curatorWallet);
 
-        positionManager.executeLiquidityChange(
-            poolKey,
-            _liquidityParams(LIQUIDITY),
-            bytes("")
-        );
+        positionManager.executeLiquidityChange(poolKey, _liquidityParams(LIQUIDITY), bytes(""));
     }
 
     // --------------------------------------------------------
     // TEST 2 — Unauthorized wallet
     // --------------------------------------------------------
 
-    function test_UnauthorizedWalletDoesNotEmitCuratorActivity()
-        public
-    {
+    function test_UnauthorizedWalletDoesNotEmitCuratorActivity() public {
         _enrollPosition();
 
         vm.recordLogs();
 
         vm.prank(unauthorizedWallet);
 
-        positionManager.executeLiquidityChange(
-            poolKey,
-            _liquidityParams(LIQUIDITY),
-            bytes("")
-        );
+        positionManager.executeLiquidityChange(poolKey, _liquidityParams(LIQUIDITY), bytes(""));
 
         Vm.Log[] memory logs = vm.getRecordedLogs();
 
-        assertEq(
-            _countActivityEvents(logs),
-            0,
-            "Unauthorized wallet was attributed"
-        );
+        assertEq(_countActivityEvents(logs), 0, "Unauthorized wallet was attributed");
     }
 
     // --------------------------------------------------------
     // TEST 3 — Position without Passport enrollment
     // --------------------------------------------------------
 
-    function test_UnenrolledPositionDoesNotEmitCuratorActivity()
-        public
-    {
+    function test_UnenrolledPositionDoesNotEmitCuratorActivity() public {
         // The adapter knows the position owner.
         // Passport has no enrollment for this position.
-        positionManager.setPositionOwner(
-            TOKEN_ID,
-            address(this)
-        );
+        positionManager.setPositionOwner(TOKEN_ID, address(this));
 
         vm.recordLogs();
 
         vm.prank(curatorWallet);
 
-        positionManager.executeLiquidityChange(
-            poolKey,
-            _liquidityParams(LIQUIDITY),
-            bytes("")
-        );
+        positionManager.executeLiquidityChange(poolKey, _liquidityParams(LIQUIDITY), bytes(""));
 
         Vm.Log[] memory logs = vm.getRecordedLogs();
 
-        assertEq(
-            _countActivityEvents(logs),
-            0,
-            "Unenrolled position was attributed"
-        );
+        assertEq(_countActivityEvents(logs), 0, "Unenrolled position was attributed");
     }
 
     // --------------------------------------------------------
     // TEST 4 — Authorized liquidity removal
     // --------------------------------------------------------
 
-    function test_AuthorizedCuratorLiquidityRemovalEmitsActivity()
-        public
-    {
+    function test_AuthorizedCuratorLiquidityRemovalEmitsActivity() public {
         _enrollPosition();
 
         // Add liquidity first so the position exists.
         vm.prank(curatorWallet);
 
-        positionManager.executeLiquidityChange(
-            poolKey,
-            _liquidityParams(LIQUIDITY),
-            bytes("")
-        );
+        positionManager.executeLiquidityChange(poolKey, _liquidityParams(LIQUIDITY), bytes(""));
 
-        bytes32 positionKey = passport.computePositionKey(
-            address(positionManager),
-            TOKEN_ID
-        );
+        bytes32 positionKey = passport.computePositionKey(address(positionManager), TOKEN_ID);
 
         // Record only the removal operation.
         vm.recordLogs();
 
         vm.prank(curatorWallet);
 
-        positionManager.executeLiquidityChange(
-            poolKey,
-            _liquidityParams(-LIQUIDITY),
-            bytes("")
-        );
+        positionManager.executeLiquidityChange(poolKey, _liquidityParams(-LIQUIDITY), bytes(""));
 
         Vm.Log[] memory logs = vm.getRecordedLogs();
 
-        assertEq(
-            _countActivityEvents(logs),
-            1,
-            "Expected one removal activity event"
-        );
+        assertEq(_countActivityEvents(logs), 1, "Expected one removal activity event");
 
         bool foundCorrectRemoval;
 
         for (uint256 i = 0; i < logs.length; i++) {
-            if (
-                logs[i].emitter != address(hook) ||
-                logs[i].topics.length == 0 ||
-                logs[i].topics[0] != ACTIVITY_TOPIC
-            ) {
+            if (logs[i].emitter != address(hook) || logs[i].topics.length == 0 || logs[i].topics[0] != ACTIVITY_TOPIC) {
                 continue;
             }
 
             // Indexed fields are stored directly in topics.
-            assertEq(
-                logs[i].topics[1],
-                curatorId,
-                "Unexpected curator ID"
-            );
+            assertEq(logs[i].topics[1], curatorId, "Unexpected curator ID");
 
-            assertEq(
-                logs[i].topics[2],
-                positionKey,
-                "Unexpected position key"
-            );
+            assertEq(logs[i].topics[2], positionKey, "Unexpected position key");
 
-            assertEq(
-                uint256(logs[i].topics[3]),
-                TOKEN_ID,
-                "Unexpected token ID"
-            );
+            assertEq(uint256(logs[i].topics[3]), TOKEN_ID, "Unexpected token ID");
 
             (
                 address operator,
@@ -463,91 +333,48 @@ contract CuratorPassportHookTest is Deployers {
                 int24 tickLower,
                 int24 tickUpper,
                 uint64 enrollmentVersion
-            ) = abi.decode(
-                logs[i].data,
-                (
-                    address,
-                    uint8,
-                    int256,
-                    int24,
-                    int24,
-                    uint64
-                )
-            );
+            ) = abi.decode(logs[i].data, (address, uint8, int256, int24, int24, uint64));
 
-            assertEq(
-                operator,
-                curatorWallet,
-                "Unexpected operator"
-            );
+            assertEq(operator, curatorWallet, "Unexpected operator");
 
-            assertEq(
-                activityType,
-                uint8(ActivityType.LiquidityRemoved),
-                "Wrong activity type"
-            );
+            assertEq(activityType, uint8(ActivityType.LiquidityRemoved), "Wrong activity type");
 
-            assertEq(
-                liquidityDelta,
-                -LIQUIDITY,
-                "Wrong liquidity delta"
-            );
+            assertEq(liquidityDelta, -LIQUIDITY, "Wrong liquidity delta");
 
             assertEq(tickLower, TICK_LOWER);
             assertEq(tickUpper, TICK_UPPER);
 
-            assertEq(
-                enrollmentVersion,
-                1,
-                "Wrong enrollment version"
-            );
+            assertEq(enrollmentVersion, 1, "Wrong enrollment version");
 
             foundCorrectRemoval = true;
         }
 
-        assertTrue(
-            foundCorrectRemoval,
-            "Correct removal event not found"
-        );
+        assertTrue(foundCorrectRemoval, "Correct removal event not found");
     }
 
     // --------------------------------------------------------
     // TEST 5 — Zero liquidity delta
     // --------------------------------------------------------
 
-    function test_ZeroLiquidityDeltaDoesNotEmitActivity()
-        public
-    {
+    function test_ZeroLiquidityDeltaDoesNotEmitActivity() public {
         _enrollPosition();
 
         // First create the position. A zero-delta modification
         // cannot be performed against a position that does not exist.
         vm.prank(curatorWallet);
 
-        positionManager.executeLiquidityChange(
-            poolKey,
-            _liquidityParams(LIQUIDITY),
-            bytes("")
-        );
+        positionManager.executeLiquidityChange(poolKey, _liquidityParams(LIQUIDITY), bytes(""));
 
         // Now test zero delta against the existing position.
         vm.recordLogs();
 
         vm.prank(curatorWallet);
 
-        positionManager.executeLiquidityChange(
-            poolKey,
-            _liquidityParams(0),
-            bytes("")
-        );
+        positionManager.executeLiquidityChange(poolKey, _liquidityParams(0), bytes(""));
 
         Vm.Log[] memory logs = vm.getRecordedLogs();
 
-        assertEq(
-            _countActivityEvents(logs),
-            0,
-            "Zero liquidity delta should not be attributed"
-        );
+        assertEq(_countActivityEvents(logs), 0, "Zero liquidity delta should not be attributed");
     }
 
     // --------------------------------------------------------
@@ -556,17 +383,10 @@ contract CuratorPassportHookTest is Deployers {
 
     function _enrollPosition() internal {
         // The LP owns the test position.
-        positionManager.setPositionOwner(
-            TOKEN_ID,
-            address(this)
-        );
+        positionManager.setPositionOwner(TOKEN_ID, address(this));
 
         // The LP enrolls the position under the verified curator.
-        passport.enrollPosition(
-            address(positionManager),
-            TOKEN_ID,
-            curatorId
-        );
+        passport.enrollPosition(address(positionManager), TOKEN_ID, curatorId);
     }
 
     function _fundAndApprove(address wallet) internal {
@@ -575,53 +395,30 @@ contract CuratorPassportHookTest is Deployers {
         address token0 = Currency.unwrap(currency0);
         address token1 = Currency.unwrap(currency1);
 
-        require(
-            ITestERC20(token0).transfer(wallet, amount),
-            "Token0 transfer failed"
-        );
+        require(ITestERC20(token0).transfer(wallet, amount), "Token0 transfer failed");
 
-        require(
-            ITestERC20(token1).transfer(wallet, amount),
-            "Token1 transfer failed"
-        );
+        require(ITestERC20(token1).transfer(wallet, amount), "Token1 transfer failed");
 
         vm.startPrank(wallet);
 
         // The adapter performs transferFrom() during settlement.
         // Therefore, the adapter — not PoolManager — must be approved.
-        ITestERC20(token0).approve(
-            address(positionManager),
-            type(uint256).max
-        );
+        ITestERC20(token0).approve(address(positionManager), type(uint256).max);
 
-        ITestERC20(token1).approve(
-            address(positionManager),
-            type(uint256).max
-        );
+        ITestERC20(token1).approve(address(positionManager), type(uint256).max);
 
         vm.stopPrank();
     }
 
-    function _liquidityParams(
-        int256 liquidityDelta
-    ) internal pure returns (ModifyLiquidityParams memory) {
+    function _liquidityParams(int256 liquidityDelta) internal pure returns (ModifyLiquidityParams memory) {
         return ModifyLiquidityParams({
-            tickLower: TICK_LOWER,
-            tickUpper: TICK_UPPER,
-            liquidityDelta: liquidityDelta,
-            salt: bytes32(TOKEN_ID)
+            tickLower: TICK_LOWER, tickUpper: TICK_UPPER, liquidityDelta: liquidityDelta, salt: bytes32(TOKEN_ID)
         });
     }
 
-    function _countActivityEvents(
-        Vm.Log[] memory logs
-    ) internal view returns (uint256 count) {
+    function _countActivityEvents(Vm.Log[] memory logs) internal view returns (uint256 count) {
         for (uint256 i = 0; i < logs.length; i++) {
-            if (
-                logs[i].emitter == address(hook) &&
-                logs[i].topics.length > 0 &&
-                logs[i].topics[0] == ACTIVITY_TOPIC
-            ) {
+            if (logs[i].emitter == address(hook) && logs[i].topics.length > 0 && logs[i].topics[0] == ACTIVITY_TOPIC) {
                 count++;
             }
         }
