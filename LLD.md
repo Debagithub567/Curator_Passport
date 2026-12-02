@@ -1,6 +1,6 @@
-> S1 implementation update: see [README.md](README.md) for the verified contract
-> behavior, wallet consent API, supported closure and current limitations.
-> This document retains the broader design; it is not an implementation checklist.
+> L1 implementation update: Hook sections 7–9 below describe the final local
+> implementation and event ABI. See [README.md](README.md) for the S1 wallet
+> consent API and deployment boundaries. Off-chain components remain design only.
 
 
 # Curator Passport — Low-Level Design (LLD)
@@ -11,7 +11,7 @@
 |---|---|
 | Document | LLD.md |
 | Version | 1.0 |
-| Status | Design finalized; implementation pending |
+| Status | L1 Hook implemented and locally verified; deployment/off-chain work pending |
 | Architecture | Modular logical components, minimal deployments |
 | Blockchain ecosystem | Ethereum |
 | Deployment target | Ethereum devnet / public test network |
@@ -561,29 +561,27 @@ No swap callbacks are required.
 
 ## 7.3 Authentication strategy
 
-Use context-first authentication with signed authorization as a fallback only if required.
-
-First inspect the pinned PositionManager implementation to determine whether its action-lock context exposes the original direct-wallet initiator.
-
-Important distinctions:
-
-- Hook msg.sender is PoolManager.
-- Hook callback sender is expected to identify the PositionManager.
-- Neither value alone proves the original curator wallet.
-- PositionManager action context may expose the original initiator, but this must be verified.
+Canonical execution context is verified against the pinned source and executable
+integration tests. Hook `msg.sender` is PoolManager; callback `sender` must be the
+configured PositionManager. PositionManager's `msgSender()` returns its transient
+execution locker, the direct initiator. The Hook never uses `tx.origin` or treats
+an arbitrary curator ID in calldata as authority.
 
 Authentication sequence:
 
-1. Verify callback came from configured PoolManager.
-2. Verify callback belongs to the supported PositionManager flow.
-3. Recover original initiator using verified PositionManager context.
-4. Check active wallet authorization.
-5. Check curator verification.
-6. Check current position ownership and enrollment.
-7. Check enrollment version.
-8. Classify operation.
+1. Require the immutable PoolManager as callback caller.
+2. Require the immutable canonical PositionManager as callback sender.
+3. Recover the direct initiator from PositionManager context.
+4. Resolve the NFT token ID from `params.salt` and current ownership.
+5. Read the current enrollment and authorized wallet association.
+6. For CURATOR, require registered and currently verified identity, nonzero
+   enrollment version, active enrollment and matching current owner.
+7. Otherwise classify a matching owner as LP, or the operation as UNATTRIBUTABLE.
+8. Validate optional explicit attribution intent as described in section 7.5.
 
-If context is insufficient, implement a narrowly scoped EIP-712 fallback rather than building two complete authorization systems.
+NFT execution permission remains PositionManager's responsibility. Enrollment
+and Passport membership do not grant that permission. No EIP-712 fallback is
+needed for the supported direct-wallet path.
 
 ## 7.4 Signed authorization fallback
 
@@ -616,61 +614,75 @@ Requirements:
 
 ## 7.5 Operation classification
 
-Three classifications:
-
 ```solidity
-enum AttributionType {
-    CURATOR,
-    LP,
-    UNATTRIBUTABLE
-}
+enum AttributionType { CURATOR, LP, UNATTRIBUTABLE }
 ```
 
-Rules:
+Apply these rules in order:
 
-**CURATOR**
+- **CURATOR (0):** nonzero authenticated initiator, current authorized wallet,
+  registered and verified curator, active enrollment with nonzero current version,
+  and existing NFT whose current owner equals the enrolled owner.
+- **LP (1):** authenticated initiator equals the current NFT owner and CURATOR
+  requirements did not all pass.
+- **UNATTRIBUTABLE (2):** otherwise valid operation through the supported manager
+  where neither classification is established, including approved noncurator
+  operators, stale-owner enrollments and burn callbacks with missing ownership.
 
-- Initiator is authenticated.
-- Wallet is authorized.
-- Curator is verified.
-- Position is actively enrolled.
-- Enrollment owner and version are valid.
+LP and UNATTRIBUTABLE always emit zero `curatorId` and zero `enrollmentVersion`.
+CURATOR takes precedence when an owner is also a valid enrolled curator wallet.
+A noncurator event is evidence of the operation, not proof that curator intent
+was authenticated. Default classification never blocks an otherwise valid LP exit.
 
-**LP**
+### Explicit curator-attribution intent
 
-- Operation is initiated by the position owner.
-- Operation is not being attributed to a curator.
+Canonical PositionManager forwards hookData on mint/increase/decrease/burn.
+The Hook accepts exactly these formats:
 
-**UNATTRIBUTABLE**
+- Empty bytes: automatic classification; valid operations may produce any class.
+- `abi.encode(bytes32 expectedCuratorId, uint64 expectedEnrollmentVersion)`:
+  exactly 64 bytes, requiring CURATOR with that nonzero ID and exact version.
 
-- Operation is otherwise valid through the supported execution path.
-- Initiator cannot be confidently classified as curator or LP.
+Nonempty data of another length reverts `InvalidHookData`. Invalid ABI encoding
+is also rejected. An otherwise decoded request that fails authentication, has a
+wrong curator, or has a stale version reverts `InvalidCuratorAttribution`.
+The payload requests a classification; it never supplies authority or bypasses
+NFT approval. It has no standalone signature or replay privilege: every call is
+a fresh manager-authorized operation against current Passport state.
 
-A failed curator authorization must never be silently converted into successful curator attribution.
-
-A legitimate LP exit must not depend on curator authorization.
-
-If an operation explicitly requests curator attribution and authentication fails, revert that operation.
-
-Do not block all otherwise valid PositionManager operations merely because curator attribution is unavailable.
+Core wraps callback errors in `CustomRevert.WrappedError` with Hook address,
+callback selector, inner reason and `Hooks.HookCallFailed` details. Canonical tests
+assert that complete envelope. An LP wishing to exit uses empty hookData; opting
+into impossible curator intent deliberately reverts that requested transaction.
 
 ## 7.6 Before and after callback responsibilities
 
-Before callbacks:
+Before callbacks validate PoolManager/PositionManager context, authenticate and
+classify the operator, and enforce explicit intent. They emit no activity.
 
-- Validate callback context.
-- Identify position.
-- Validate authorization where applicable.
-- Validate operation classification.
-- Reject invalid curator-attributed operations.
+After callbacks validate context again, recompute classification, enforce intent,
+and emit exactly one `LiquidityActivity` per nonzero applied liquidity change.
+The callback's actual `BalanceDelta` and `feesAccrued` supply token evidence.
+The Hook returns zero additional delta and has no return-delta permissions.
 
-After callbacks:
+No persistent or transient context cache is needed. In pinned
+`PoolManager.modifyLiquidity`, the interval between before and after consists
+of internal pool accounting and a Core event; it contains no external calls.
+Hook dependency reads are static calls. No owner/membership change can be
+interposed in that interval. Recomputing avoids stale context across multiple
+operations or positions in a manager batch. Tests cover different classifications
+within one batch and rollback after a later operation fails.
 
-- Read actual liquidity and token deltas.
-- Emit activity evidence for successful operations.
-- Avoid recording requested amounts as actual execution amounts.
+Successful nonzero modifications apply the supplied liquidity delta exactly;
+Core validates bounds and ticks before invoking the after-callback. Event logs
+are removed if later slippage validation, settlement, or any later batch action
+reverts. Consumers must use successful canonical receipts, not trace attempts.
 
-The exact callback parameter types and delta semantics must be verified against the pinned v4 interfaces.
+Zero-liquidity fee pokes emit no activity, even if fees are credited. This stream
+is liquidity-change evidence, not a complete fee-collection history. A purely
+empty NFT burn likewise has no liquidity callback/evidence event.
+
+The four permission bits remain `0x0F00`; no permissions were added.
 
 ---
 
@@ -691,29 +703,41 @@ The exact callback parameter types and delta semantics must be verified against 
 
 ## 8.3 NFT transfer
 
-The positionKey remains unchanged.
+Position keys remain stable. The Hook does not observe ERC721 transfers directly
+and does not clear enrollment storage on transfer. While current ownership differs
+from the enrolled owner, CURATOR classification is suppressed. A new owner may
+explicitly re-enroll, incrementing the enrollment version. Per-token NFT approvals clear on transfer; owner-wide approvals follow ERC721
+rules. The operator must have applicable NFT permission independently of Passport.
 
-After ownership transfer:
-
-- Previous enrollment remains historical.
-- Previous owner cannot authorize future curator attribution.
-- Hook independently checks current ownership and enrollment.
-- Indexer detects ERC-721 Transfer events.
-- New owner must explicitly enroll the position again.
-
-The Hook does not observe ordinary ERC-721 transfers directly.
+**Unresolved boundary:** if ownership transfers away and returns to the enrolled
+owner without an intervening enrollment change, the old enrollment is eligible
+again after the necessary NFT approval. Current-owner equality cannot prove that
+no intermediate transfer occurred. A canonical test demonstrates this limitation.
+The Hook does not claim permanent invalidation or detection of every transition.
+Future readers should join NFT Transfer logs; no such reader is implemented here.
 
 ## 8.4 Full removal and burn
 
-- Final successful liquidity activity is recorded.
-- PositionManager may burn the NFT.
-- Indexer detects transfer to zero address.
-- Position is marked closed off-chain.
-- Historical records are retained.
+The supported sequence for final CURATOR attribution is:
 
-Do not blindly call ownerOf(tokenId) during a callback if the NFT may already have been burned.
+1. Authorized curator decreases all liquidity while the NFT and enrollment exist.
+2. The after-callback records final removal, token deltas and fees as CURATOR.
+3. Owner/approved operator burns the empty NFT; no duplicate activity is emitted.
 
-Verify exact burn and callback ordering in the pinned PositionManager source.
+Canonical direct burn-with-liquidity destroys the NFT before both callbacks.
+The Hook catches failed ownership lookup, permits an otherwise valid exit with
+empty hookData, and emits one UNATTRIBUTABLE removal event with actual token/fee
+deltas. Even an owner-initiated burn cannot be classified as LP when ownership
+cannot be established during the callback. Operator identity remains observable.
+No curator identity or enrollment version is inferred from stale storage.
+
+Explicit CURATOR intent on this burn path reverts and restores the NFT/state;
+retry with empty data to exit or use the supported decrease-then-burn sequence.
+
+Burn leaves Passport enrollment storage unchanged. After burn, owner-based
+unenrollment is unavailable. Historical logs persist; current position status
+must be derived from NFT existence, transfers and liquidity, not enrollment's
+`active` bit alone. Off-chain closure marking is deferred.
 
 ## 8.5 Wallet revocation
 
@@ -762,56 +786,64 @@ event PositionUnenrolled(
 );
 ```
 
-## 9.2 Hook event
+## 9.2 Hook event — final L1 ABI
 
-Proposed schema:
+One coherent event replaces the earlier `CuratorLiquidityActivity` schema. The
+three indexed fields preserve curator, position and NFT filtering. Consumers must
+use the new event signature; the old event is no longer emitted.
 
 ```solidity
 event LiquidityActivity(
-    bytes32 indexed positionKey,
     bytes32 indexed curatorId,
-    address indexed operator,
-    bytes32 poolId,
+    bytes32 indexed positionKey,
+    uint256 indexed tokenId,
+    address operator,
+    ActivityType activityType,
+    int256 liquidityDelta,
     int24 tickLower,
     int24 tickUpper,
-    int256 liquidityDelta,
+    uint64 enrollmentVersion,
+    bytes32 poolId,
     int128 amount0,
     int128 amount1,
-    uint64 enrollmentVersion,
-    uint8 operationType,
-    uint8 attributionType
+    int128 feesAccrued0,
+    int128 feesAccrued1,
+    AttributionType attributionType
 );
+
+enum ActivityType { LiquidityAdded, LiquidityRemoved }
+enum AttributionType { CURATOR, LP, UNATTRIBUTABLE }
 ```
 
-Operation types:
+Enums encode as `uint8`: operation 0 = add, 1 = remove; attribution 0 = CURATOR,
+1 = LP, 2 = UNATTRIBUTABLE. Noncurator IDs/versions are zero. Position key remains
+`keccak256(abi.encode(chainId, positionManager, tokenId))`. Pool ID is
+`keccak256(abi.encode(poolKey))`, obtained using the pinned `PoolIdLibrary`.
 
-```solidity
-enum OperationType {
-    ADD_LIQUIDITY,
-    REMOVE_LIQUIDITY
-}
-```
+### Actual execution amounts and accrued fees
 
-Attribution types:
+Pinned Core defines `callerDelta = principalDelta + feesAccrued` before calling
+these after-callbacks. The event reports signed raw token units:
 
-```solidity
-enum AttributionType {
-    CURATOR,
-    LP,
-    UNATTRIBUTABLE
-}
-```
+- `amount0` and `amount1`: actual caller deltas, **including accrued fees**.
+- `feesAccrued0` and `feesAccrued1`: position fees credited in this modification.
+- Principal token delta = `int256(amountN) - int256(feesAccruedN)`.
 
-For LP and unattributable operations:
+Signs are from PositionManager's PoolManager-accounting perspective: negative
+means payment owed to the pool; positive means credit available from the pool.
+Currency0/currency1 are defined by the pool key. These are per-operation amounts,
+not guaranteed final wallet transfers: batch netting, payer and recipient actions
+can change settlement. Simple canonical tests close to the operator and compare
+both event amounts exactly with ERC20 balance changes.
 
-- curatorId is zero.
-- enrollmentVersion is zero.
+Liquidity additions usually have negative principal and removals positive
+principal. Accrued fees can make an addition's net token delta positive; do not
+infer operation type from token signs. Fee-bearing tests demonstrate this case.
+The Hook does not change caller deltas. Neither net deltas nor credited fees are
+PnL, APY or investment returns; fee-only zero-liquidity operations are omitted.
 
-The exact integer types and signs for amount0, amount1 and liquidityDelta must be verified against the pinned v4 callback interfaces.
-
-Do not emit fabricated or estimated execution deltas.
-
-Block number, transaction hash, log index and timestamp are available through blockchain log metadata and do not need to be duplicated in the event.
+Block, transaction, log index and timestamp come from canonical chain metadata.
+No fabricated values or duplicate operation records are emitted.
 
 ---
 
@@ -995,7 +1027,7 @@ The following properties must always hold.
 | INV-05 | Enrollment does not grant PositionManager permissions. |
 | INV-06 | Revoked wallets cannot authorize future curator activity. |
 | INV-07 | Stale enrollment versions cannot authorize future curator activity. |
-| INV-08 | Previous owners cannot use old enrollment after NFT transfer. |
+| INV-08 | A noncurrent owner enrollment cannot produce CURATOR; return-transfer boundary is documented in section 8.3. |
 | INV-09 | Legitimate LP withdrawals remain independent of curator authorization. |
 | INV-10 | Historical activity is preserved after revocation, transfer and closure. |
 | INV-11 | Only configured PoolManager can invoke Hook callbacks. |
@@ -1099,9 +1131,9 @@ Test:
 | HK-04 | Curator removes liquidity | Correct curator event |
 | HK-05 | LP adds liquidity | LP classification |
 | HK-06 | LP removes liquidity | LP classification |
-| HK-07 | Invalid curator attribution | Revert |
-| HK-08 | Revoked curator wallet | Revert |
-| HK-09 | Stale enrollment | Revert |
+| HK-07 | Invalid explicit curator intent | Revert |
+| HK-08 | Revoked curator wallet | Never CURATOR; explicit intent reverts |
+| HK-09 | Stale enrollment | Never CURATOR while owner mismatches; explicit stale version reverts |
 | HK-10 | Valid unattributable operation | Unattributable event |
 | HK-11 | Reverted liquidity operation | No persistent event |
 | HK-12 | Invalid position context | Rejected or unattributed according to policy |
@@ -1112,10 +1144,10 @@ Test:
 |---|---|---|
 | LC-01 | Enroll position | Active enrollment |
 | LC-02 | Partial removal | Enrollment remains active |
-| LC-03 | Transfer NFT | Old enrollment cannot authorize |
+| LC-03 | Transfer NFT | Current-owner mismatch suppresses CURATOR; see return-transfer limitation |
 | LC-04 | New owner enrolls | New enrollment version |
-| LC-05 | Previous curator attempts operation | Rejected |
-| LC-06 | Full liquidity removal | Final activity recorded |
+| LC-05 | Previous curator attempts operation | NFT approval enforced; no stale-owner CURATOR classification |
+| LC-06 | Full liquidity removal | CURATOR before empty burn; direct burn is UNATTRIBUTABLE |
 | LC-07 | NFT burned | History preserved |
 | LC-08 | Wallet revoked | History preserved |
 | LC-09 | LP exits after revocation | Exit possible |

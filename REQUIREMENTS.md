@@ -1,6 +1,6 @@
-> S1 implementation update: see [README.md](README.md) for the verified contract
-> behavior, wallet consent API, supported closure and current limitations.
-> This document retains the broader design; it is not an implementation checklist.
+> L1 implementation update: [LLD.md](LLD.md) sections 7–9 specify the final Hook
+> event, attribution rules and lifecycle boundaries. [README.md](README.md) records
+> current verified behavior. Off-chain components remain design only.
 
 
 # Curator Passport
@@ -223,6 +223,12 @@ The activity record should capture, where available:
 The MVP shall prioritize supported add-liquidity and remove-liquidity operations.
 
 The system shall not fabricate unavailable values or treat missing information as zero.
+
+L1 implements the final `LiquidityActivity` schema in LLD section 9.2. Caller token
+deltas include accrued position fees, which are separately reported. Principal
+can be derived by subtraction after widening to int256. These are execution
+amounts, not financial returns. Only nonzero supported liquidity changes emit;
+fee-only zero-liquidity operations are outside this history.
 
 ## FR-09: Historical Activity Records
 

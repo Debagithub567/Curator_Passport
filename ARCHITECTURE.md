@@ -1,6 +1,6 @@
-> S1 implementation update: see [README.md](README.md) for the verified contract
-> behavior, wallet consent API, supported closure and current limitations.
-> This document retains the broader design; it is not an implementation checklist.
+> L1 implementation update: [LLD.md](LLD.md) sections 7–9 specify the final Hook
+> event, attribution rules and lifecycle boundaries. [README.md](README.md) records
+> current verified behavior. Off-chain components remain design only.
 
 
 # Curator Passport — High-Level Design
@@ -129,16 +129,23 @@ Responsibilities:
 - Reject invalid curator-attributed operations.
 - Preserve legitimate LP exit paths.
 
-Initial callback candidates:
+Validated L1 callbacks:
 
 - `beforeAddLiquidity`
 - `afterAddLiquidity`
 - `beforeRemoveLiquidity`
 - `afterRemoveLiquidity`
 
-Initial permission-mask proposal: `0x0F00`.
+Validated permission mask: `0x0F00`; no return-delta permissions.
 
-The exact permission bits must be validated against the pinned hook interface and deployment tooling.
+Before callbacks authenticate context and optional strict curator intent. After
+callbacks emit one nonzero-liquidity activity record, classified CURATOR, LP or
+UNATTRIBUTABLE, with pool ID, actual caller token deltas and separate accrued
+fees. No before/after storage cache is used. Exact ABI and sign conventions are
+in LLD section 9.2. Direct burn records UNATTRIBUTABLE evidence because NFT
+ownership is already unavailable; supported curator closure decreases to zero
+before burning. Transfer away and back is not permanently invalidated; see LLD
+section 8.3. The Hook cannot claim detection of every ownership transition.
 
 Out of scope:
 
