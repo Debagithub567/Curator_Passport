@@ -21,6 +21,12 @@ contract CuratorPassportTest is Test {
         positionManager = new MockPositionManager();
     }
 
+    function _acceptAliceInvitation(address wallet) internal {
+        bytes32 curatorId = passport.walletToCuratorId(ALICE);
+        vm.prank(wallet);
+        passport.acceptWalletAuthorization(curatorId);
+    }
+
     function registerVerifiedCurator() internal returns (bytes32 curatorId) {
         vm.prank(ALICE);
         curatorId = passport.registerCurator();
@@ -86,6 +92,8 @@ contract CuratorPassportTest is Test {
         vm.prank(ALICE);
         passport.authorizeWallet(BOB);
 
+        _acceptAliceInvitation(BOB);
+
         assertEq(passport.walletToCuratorId(BOB), curatorId);
     }
 
@@ -96,6 +104,8 @@ contract CuratorPassportTest is Test {
 
         vm.prank(ALICE);
         passport.authorizeWallet(BOB);
+
+        _acceptAliceInvitation(BOB);
 
         CuratorPassport.Curator memory curator = passport.getCurator(curatorId);
 
@@ -120,6 +130,8 @@ contract CuratorPassportTest is Test {
         vm.prank(ALICE);
         passport.authorizeWallet(BOB);
 
+        _acceptAliceInvitation(BOB);
+
         vm.prank(ALICE);
         vm.expectRevert(CuratorPassport.WalletAlreadyAuthorized.selector);
         passport.authorizeWallet(BOB);
@@ -143,6 +155,8 @@ contract CuratorPassportTest is Test {
         vm.prank(ALICE);
         passport.authorizeWallet(BOB);
 
+        _acceptAliceInvitation(BOB);
+
         vm.prank(ALICE);
         passport.revokeWallet(BOB);
 
@@ -156,6 +170,8 @@ contract CuratorPassportTest is Test {
 
         vm.prank(ALICE);
         passport.authorizeWallet(BOB);
+
+        _acceptAliceInvitation(BOB);
 
         vm.prank(ALICE);
         passport.revokeWallet(BOB);
@@ -489,6 +505,8 @@ contract CuratorPassportTest is Test {
         vm.prank(ALICE);
         passport.authorizeWallet(BOB);
 
+        _acceptAliceInvitation(BOB);
+
         vm.prank(ALICE);
         passport.revokeWallet(ALICE);
 
@@ -503,6 +521,8 @@ contract CuratorPassportTest is Test {
 
         vm.prank(ALICE);
         passport.authorizeWallet(BOB);
+
+        _acceptAliceInvitation(BOB);
 
         vm.prank(ALICE);
         passport.revokeWallet(ALICE);
@@ -522,6 +542,8 @@ contract CuratorPassportTest is Test {
         vm.prank(ALICE);
         passport.authorizeWallet(address(5));
 
+        _acceptAliceInvitation(address(5));
+
         vm.expectRevert(CuratorPassport.WalletAlreadyAuthorized.selector);
         vm.prank(BOB);
         passport.authorizeWallet(address(5));
@@ -534,8 +556,12 @@ contract CuratorPassportTest is Test {
         vm.prank(ALICE);
         passport.authorizeWallet(BOB);
 
+        _acceptAliceInvitation(BOB);
+
         vm.prank(ALICE);
         passport.authorizeWallet(address(5));
+
+        _acceptAliceInvitation(address(5));
 
         vm.prank(ALICE);
         passport.revokeWallet(BOB);

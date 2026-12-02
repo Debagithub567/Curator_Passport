@@ -19,6 +19,7 @@ contract CuratorPassport {
     error InvalidWallet();
     error WalletAlreadyAuthorized();
     error WalletNotAuthorized();
+    error InvalidWalletAuthorization();
     error WalletBelongsToAnotherCurator();
     error UnauthorizedCuratorWallet();
     error UnauthorizedPositionOwner();
@@ -37,6 +38,11 @@ contract CuratorPassport {
         bool verified;
         uint64 registeredAt;
         uint32 walletCount;
+    }
+
+    struct WalletAuthorizationRequest {
+        address requester;
+        uint256 requesterVersion;
     }
 
     struct Enrollment {
@@ -61,6 +67,12 @@ contract CuratorPassport {
     /// @notice Each wallet can belong to at most one active curator.
     mapping(address => bytes32) public walletToCuratorId;
 
+    /// @notice Incremented for every membership transition, invalidating old requests.
+    mapping(address => uint256) public walletAuthorizationVersion;
+
+    /// @notice Independent invitations cannot reserve a wallet or overwrite another curator's request.
+    mapping(address => mapping(bytes32 => WalletAuthorizationRequest)) public pendingWalletAuthorizations;
+
     /// @notice Enrollment records indexed by deterministic position key.
     mapping(bytes32 => Enrollment) private enrollments;
 
@@ -75,6 +87,10 @@ contract CuratorPassport {
     event CuratorRegistered(bytes32 indexed curatorId, address indexed initialWallet);
 
     event CuratorVerified(bytes32 indexed curatorId, address indexed verifier);
+
+    event WalletAuthorizationRequested(bytes32 indexed curatorId, address indexed wallet, address indexed requester);
+
+    event WalletAuthorizationCancelled(bytes32 indexed curatorId, address indexed wallet);
 
     event WalletAuthorized(bytes32 indexed curatorId, address indexed wallet);
 
@@ -155,6 +171,7 @@ contract CuratorPassport {
         });
 
         walletToCuratorId[msg.sender] = curatorId;
+        walletAuthorizationVersion[msg.sender]++;
 
         emit CuratorRegistered(curatorId, msg.sender);
         emit WalletAuthorized(curatorId, msg.sender);
@@ -181,6 +198,7 @@ contract CuratorPassport {
     //                    WALLET AUTHORIZATION
     // =============================================================
 
+    /// @notice Request association; the target must call acceptWalletAuthorization.
     function authorizeWallet(address wallet) external {
         if (wallet == address(0)) revert InvalidWallet();
 
@@ -194,12 +212,42 @@ contract CuratorPassport {
             revert WalletAlreadyAuthorized();
         }
 
-        Curator storage curator = curators[curatorId];
+        pendingWalletAuthorizations[wallet][curatorId] = WalletAuthorizationRequest({
+            requester: msg.sender, requesterVersion: walletAuthorizationVersion[msg.sender]
+        });
 
-        walletToCuratorId[wallet] = curatorId;
-        curator.walletCount++;
+        emit WalletAuthorizationRequested(curatorId, wallet, msg.sender);
+    }
 
-        emit WalletAuthorized(curatorId, wallet);
+    /// @notice Accept an invitation as the target wallet. No active membership
+    /// is created by authorizeWallet alone; registration remains independent.
+    function acceptWalletAuthorization(bytes32 curatorId) external {
+        if (walletToCuratorId[msg.sender] != bytes32(0)) revert WalletAlreadyAuthorized();
+
+        WalletAuthorizationRequest memory request = pendingWalletAuthorizations[msg.sender][curatorId];
+        if (
+            request.requester == address(0) || !curators[curatorId].registered
+                || walletToCuratorId[request.requester] != curatorId
+                || walletAuthorizationVersion[request.requester] != request.requesterVersion
+        ) revert InvalidWalletAuthorization();
+
+        delete pendingWalletAuthorizations[msg.sender][curatorId];
+        walletToCuratorId[msg.sender] = curatorId;
+        walletAuthorizationVersion[msg.sender]++;
+        curators[curatorId].walletCount++;
+
+        emit WalletAuthorized(curatorId, msg.sender);
+    }
+
+    /// @notice Any current curator member may withdraw that curator's invitation.
+    function cancelWalletAuthorization(address wallet) external {
+        bytes32 curatorId = walletToCuratorId[msg.sender];
+        if (curatorId == bytes32(0)) revert UnauthorizedCuratorWallet();
+        if (pendingWalletAuthorizations[wallet][curatorId].requester == address(0)) {
+            revert InvalidWalletAuthorization();
+        }
+        delete pendingWalletAuthorizations[wallet][curatorId];
+        emit WalletAuthorizationCancelled(curatorId, wallet);
     }
 
     function revokeWallet(address wallet) external {
@@ -214,6 +262,7 @@ contract CuratorPassport {
         }
 
         delete walletToCuratorId[wallet];
+        walletAuthorizationVersion[wallet]++;
 
         Curator storage curator = curators[curatorId];
         curator.walletCount--;
