@@ -7,6 +7,7 @@ import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
 
 import {Hooks} from "@uniswap/v4-core/src/libraries/Hooks.sol";
+import {PoolId, PoolIdLibrary} from "@uniswap/v4-core/src/types/PoolId.sol";
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {ModifyLiquidityParams, SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
 import {BalanceDelta, BalanceDeltaLibrary} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
@@ -16,6 +17,8 @@ interface ICuratorPassport {
     function computePositionKey(address positionManager, uint256 tokenId) external view returns (bytes32);
 
     function isAuthorizedWallet(address wallet, bytes32 curatorId) external view returns (bool);
+
+    function curators(bytes32 curatorId) external view returns (bool registered, bool verified, uint64, uint32);
 
     function getEnrollment(bytes32 positionKey)
         external
@@ -31,6 +34,8 @@ interface IPositionManager {
 
 contract CuratorPassportHook is ImmutableState, IHooks {
     using Hooks for IHooks;
+    using PoolIdLibrary for PoolKey;
+    using BalanceDeltaLibrary for BalanceDelta;
 
     // ------------------------------------------------------------
     // Errors
@@ -39,6 +44,8 @@ contract CuratorPassportHook is ImmutableState, IHooks {
     error ZeroAddress();
     error UnauthorizedPositionManager();
     error UnsupportedHookCallback();
+    error InvalidHookData();
+    error InvalidCuratorAttribution();
 
     // ------------------------------------------------------------
     // Immutable configuration
@@ -56,6 +63,19 @@ contract CuratorPassportHook is ImmutableState, IHooks {
         LiquidityRemoved
     }
 
+    enum AttributionType {
+        CURATOR,
+        LP,
+        UNATTRIBUTABLE
+    }
+
+    struct Attribution {
+        bytes32 curatorId;
+        uint64 enrollmentVersion;
+        address operator;
+        AttributionType attributionType;
+    }
+
     struct ActivityEventData {
         bytes32 curatorId;
         bytes32 positionKey;
@@ -66,9 +86,18 @@ contract CuratorPassportHook is ImmutableState, IHooks {
         int24 tickLower;
         int24 tickUpper;
         uint64 enrollmentVersion;
+        bytes32 poolId;
+        int128 amount0;
+        int128 amount1;
+        int128 feesAccrued0;
+        int128 feesAccrued1;
+        AttributionType attributionType;
     }
 
-    event CuratorLiquidityActivity(
+    /// @notice One record per nonzero supported liquidity change. Amounts are
+    /// caller deltas (principal + fees), signed from PositionManager's perspective.
+    /// Fees are reported separately; amounts minus fees give principal deltas.
+    event LiquidityActivity(
         bytes32 indexed curatorId,
         bytes32 indexed positionKey,
         uint256 indexed tokenId,
@@ -77,7 +106,13 @@ contract CuratorPassportHook is ImmutableState, IHooks {
         int256 liquidityDelta,
         int24 tickLower,
         int24 tickUpper,
-        uint64 enrollmentVersion
+        uint64 enrollmentVersion,
+        bytes32 poolId,
+        int128 amount0,
+        int128 amount1,
+        int128 feesAccrued0,
+        int128 feesAccrued1,
+        AttributionType attributionType
     );
 
     // ------------------------------------------------------------
@@ -119,29 +154,27 @@ contract CuratorPassportHook is ImmutableState, IHooks {
     // Liquidity callbacks
     // ------------------------------------------------------------
 
-    function beforeAddLiquidity(address sender, PoolKey calldata, ModifyLiquidityParams calldata params, bytes calldata)
-        external
-        override
-        onlyPoolManager
-        returns (bytes4)
-    {
+    function beforeAddLiquidity(
+        address sender,
+        PoolKey calldata,
+        ModifyLiquidityParams calldata params,
+        bytes calldata hookData
+    ) external view override onlyPoolManager returns (bytes4) {
         _validatePositionManager(sender);
-
-        if (params.liquidityDelta > 0) {
-            _recordIfAttributed(params, ActivityType.LiquidityAdded);
-        }
-
+        _validateIntent(_classify(uint256(params.salt)), hookData);
         return IHooks.beforeAddLiquidity.selector;
     }
 
     function afterAddLiquidity(
-        address,
-        PoolKey calldata,
-        ModifyLiquidityParams calldata,
-        BalanceDelta,
-        BalanceDelta,
-        bytes calldata
+        address sender,
+        PoolKey calldata key,
+        ModifyLiquidityParams calldata params,
+        BalanceDelta delta,
+        BalanceDelta feesAccrued,
+        bytes calldata hookData
     ) external override onlyPoolManager returns (bytes4, BalanceDelta) {
+        _validatePositionManager(sender);
+        _recordActivity(key, params, delta, feesAccrued, hookData);
         return (IHooks.afterAddLiquidity.selector, BalanceDeltaLibrary.ZERO_DELTA);
     }
 
@@ -149,26 +182,23 @@ contract CuratorPassportHook is ImmutableState, IHooks {
         address sender,
         PoolKey calldata,
         ModifyLiquidityParams calldata params,
-        bytes calldata
-    ) external override onlyPoolManager returns (bytes4) {
+        bytes calldata hookData
+    ) external view override onlyPoolManager returns (bytes4) {
         _validatePositionManager(sender);
-
-        if (params.liquidityDelta < 0) {
-            _recordIfAttributed(params, ActivityType.LiquidityRemoved);
-        }
-
-        // Zero liquidity deltas are deliberately not recorded.
+        _validateIntent(_classify(uint256(params.salt)), hookData);
         return IHooks.beforeRemoveLiquidity.selector;
     }
 
     function afterRemoveLiquidity(
-        address,
-        PoolKey calldata,
-        ModifyLiquidityParams calldata,
-        BalanceDelta,
-        BalanceDelta,
-        bytes calldata
+        address sender,
+        PoolKey calldata key,
+        ModifyLiquidityParams calldata params,
+        BalanceDelta delta,
+        BalanceDelta feesAccrued,
+        bytes calldata hookData
     ) external override onlyPoolManager returns (bytes4, BalanceDelta) {
+        _validatePositionManager(sender);
+        _recordActivity(key, params, delta, feesAccrued, hookData);
         return (IHooks.afterRemoveLiquidity.selector, BalanceDeltaLibrary.ZERO_DELTA);
     }
 
@@ -176,49 +206,84 @@ contract CuratorPassportHook is ImmutableState, IHooks {
     // Attribution logic
     // ------------------------------------------------------------
 
-    function _recordIfAttributed(ModifyLiquidityParams calldata params, ActivityType activityType) internal {
-        uint256 tokenId = uint256(params.salt);
+    function _classify(uint256 tokenId) internal view returns (Attribution memory attribution) {
+        attribution.operator = positionManager.msgSender();
+        attribution.attributionType = AttributionType.UNATTRIBUTABLE;
+        if (attribution.operator == address(0)) return attribution;
+
+        address owner;
+        try positionManager.ownerOf(tokenId) returns (address currentOwner) {
+            owner = currentOwner;
+        } catch {
+            // Canonical burn destroys the NFT before either liquidity callback.
+            // Missing ownership must never be accepted as curator authorization.
+            return attribution;
+        }
+        if (owner == address(0)) return attribution;
 
         bytes32 positionKey = passport.computePositionKey(address(positionManager), tokenId);
-
-        (bytes32 curatorId, address enrolledOwner, uint64 enrollmentVersion, bool active) =
-            passport.getEnrollment(positionKey);
-
-        if (!active || enrolledOwner == address(0)) {
-            return;
-        }
-
-        try positionManager.ownerOf(tokenId) returns (address currentOwner) {
-            if (currentOwner != enrolledOwner) {
-                return;
+        (bytes32 curatorId, address enrolledOwner, uint64 version, bool active) = passport.getEnrollment(positionKey);
+        if (
+            active && version != 0 && owner == enrolledOwner
+                && passport.isAuthorizedWallet(attribution.operator, curatorId)
+        ) {
+            (bool registered, bool verified,,) = passport.curators(curatorId);
+            if (registered && verified) {
+                attribution.curatorId = curatorId;
+                attribution.enrollmentVersion = version;
+                attribution.attributionType = AttributionType.CURATOR;
+                return attribution;
             }
-        } catch {
-            return;
         }
+        if (attribution.operator == owner) attribution.attributionType = AttributionType.LP;
+    }
 
-        address operator = positionManager.msgSender();
+    /// @dev Empty data permits automatic classification. Nonempty data must be
+    /// abi.encode(expectedCuratorId, uint64(expectedEnrollmentVersion)); it is an
+    /// explicit request for CURATOR classification, never a source of authority.
+    function _validateIntent(Attribution memory attribution, bytes calldata hookData) internal pure {
+        if (hookData.length == 0) return;
+        if (hookData.length != 64) revert InvalidHookData();
+        (bytes32 expectedCuratorId, uint64 expectedVersion) = abi.decode(hookData, (bytes32, uint64));
+        if (
+            attribution.attributionType != AttributionType.CURATOR || expectedCuratorId == bytes32(0)
+                || attribution.curatorId != expectedCuratorId || attribution.enrollmentVersion != expectedVersion
+        ) revert InvalidCuratorAttribution();
+    }
 
-        if (!passport.isAuthorizedWallet(operator, curatorId)) {
-            return;
-        }
+    function _recordActivity(
+        PoolKey calldata key,
+        ModifyLiquidityParams calldata params,
+        BalanceDelta delta,
+        BalanceDelta feesAccrued,
+        bytes calldata hookData
+    ) internal {
+        Attribution memory attribution = _classify(uint256(params.salt));
+        _validateIntent(attribution, hookData);
+        // Fee-only pokes are deliberately outside this liquidity-change history.
+        if (params.liquidityDelta == 0) return;
 
         ActivityEventData memory data;
-
-        data.curatorId = curatorId;
-        data.positionKey = positionKey;
-        data.tokenId = tokenId;
-        data.operator = operator;
-        data.activityType = activityType;
+        data.curatorId = attribution.curatorId;
+        data.positionKey = passport.computePositionKey(address(positionManager), uint256(params.salt));
+        data.tokenId = uint256(params.salt);
+        data.operator = attribution.operator;
+        data.activityType = params.liquidityDelta > 0 ? ActivityType.LiquidityAdded : ActivityType.LiquidityRemoved;
         data.liquidityDelta = params.liquidityDelta;
         data.tickLower = params.tickLower;
         data.tickUpper = params.tickUpper;
-        data.enrollmentVersion = enrollmentVersion;
-
+        data.enrollmentVersion = attribution.enrollmentVersion;
+        data.poolId = PoolId.unwrap(key.toId());
+        data.amount0 = delta.amount0();
+        data.amount1 = delta.amount1();
+        data.feesAccrued0 = feesAccrued.amount0();
+        data.feesAccrued1 = feesAccrued.amount1();
+        data.attributionType = attribution.attributionType;
         _emitActivity(data);
     }
 
     function _emitActivity(ActivityEventData memory data) internal {
-        emit CuratorLiquidityActivity(
+        emit LiquidityActivity(
             data.curatorId,
             data.positionKey,
             data.tokenId,
@@ -227,7 +292,13 @@ contract CuratorPassportHook is ImmutableState, IHooks {
             data.liquidityDelta,
             data.tickLower,
             data.tickUpper,
-            data.enrollmentVersion
+            data.enrollmentVersion,
+            data.poolId,
+            data.amount0,
+            data.amount1,
+            data.feesAccrued0,
+            data.feesAccrued1,
+            data.attributionType
         );
     }
 

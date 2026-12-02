@@ -18,6 +18,8 @@ import {HookMiner} from "v4-periphery/test/shared/HookMiner.sol";
 import {DeployPermit2} from "permit2/test/utils/DeployPermit2.sol";
 import {IAllowanceTransfer} from "permit2/src/interfaces/IAllowanceTransfer.sol";
 import {CuratorPassport} from "../src/CuratorPassport.sol";
+import {ActivityPayload} from "./fixtures/ActivityPayload.sol";
+import {PoolId} from "@uniswap/v4-core/src/types/PoolId.sol";
 import {CuratorPassportHook} from "../src/CuratorPassportHook.sol";
 
 /// @notice Canonical ERC20-only direct-wallet path. Permit2's official fixture
@@ -35,8 +37,9 @@ contract CuratorPassportCanonicalTest is Deployers, LiquidityOperations {
     bytes32 internal curatorId;
     uint256 internal tokenId;
     uint256 internal constant LIQUIDITY = 1e18;
-    bytes32 internal constant ACTIVITY_TOPIC =
-        keccak256("CuratorLiquidityActivity(bytes32,bytes32,uint256,address,uint8,int256,int24,int24,uint64)");
+    bytes32 internal constant ACTIVITY_TOPIC = keccak256(
+        "LiquidityActivity(bytes32,bytes32,uint256,address,uint8,int256,int24,int24,uint64,bytes32,int128,int128,int128,int128,uint8)"
+    );
 
     function setUp() public {
         alice = makeAddr("Alice");
@@ -125,7 +128,7 @@ contract CuratorPassportCanonicalTest is Deployers, LiquidityOperations {
         vm.recordLogs();
         vm.prank(other);
         increaseLiquidity(tokenId, config, LIQUIDITY, "");
-        assertEq(_activityCount(vm.getRecordedLogs()), 0);
+        _assertClassified(vm.getRecordedLogs(), other, int256(LIQUIDITY), 0, 2);
         assertEq(lpm.getPositionLiquidity(tokenId), 2 * LIQUIDITY);
     }
 
@@ -135,7 +138,7 @@ contract CuratorPassportCanonicalTest is Deployers, LiquidityOperations {
         vm.recordLogs();
         vm.prank(bob);
         increaseLiquidity(tokenId, config, LIQUIDITY, "");
-        assertEq(_activityCount(vm.getRecordedLogs()), 0);
+        _assertClassified(vm.getRecordedLogs(), bob, int256(LIQUIDITY), 0, 2);
         assertEq(lpm.getPositionLiquidity(tokenId), 2 * LIQUIDITY);
     }
 
@@ -147,7 +150,7 @@ contract CuratorPassportCanonicalTest is Deployers, LiquidityOperations {
         vm.recordLogs();
         vm.prank(alice);
         decreaseLiquidity(tokenId, config, LIQUIDITY, "");
-        assertEq(_activityCount(vm.getRecordedLogs()), 0);
+        _assertClassified(vm.getRecordedLogs(), alice, -int256(LIQUIDITY), 0, 1);
         assertEq(lpm.getPositionLiquidity(tokenId), 0);
         assertGt(IERC20(Currency.unwrap(currency0)).balanceOf(alice), before0);
         assertGt(IERC20(Currency.unwrap(currency1)).balanceOf(alice), before1);
@@ -167,7 +170,7 @@ contract CuratorPassportCanonicalTest is Deployers, LiquidityOperations {
         vm.recordLogs();
         vm.prank(bob);
         increaseLiquidity(tokenId, config, LIQUIDITY, "");
-        assertEq(_activityCount(vm.getRecordedLogs()), 0, "stale owner enrollment attributed");
+        _assertClassified(vm.getRecordedLogs(), bob, int256(LIQUIDITY), 0, 2);
         vm.expectRevert(CuratorPassport.UnauthorizedPositionOwner.selector);
         vm.prank(alice);
         passport.enrollPosition(address(lpm), tokenId, curatorId);
@@ -227,7 +230,7 @@ contract CuratorPassportCanonicalTest is Deployers, LiquidityOperations {
         vm.prank(bob);
         burn(tokenId, config, "");
         Vm.Log[] memory logs = vm.getRecordedLogs();
-        assertEq(_activityCount(logs), 0, "known full-burn attribution limitation");
+        _assertClassified(logs, bob, -int256(LIQUIDITY), 0, 2);
         assertGt(IERC20(Currency.unwrap(currency0)).balanceOf(bob), before0);
         assertGt(IERC20(Currency.unwrap(currency1)).balanceOf(bob), before1);
         vm.expectRevert(bytes("NOT_MINTED"));
@@ -243,7 +246,7 @@ contract CuratorPassportCanonicalTest is Deployers, LiquidityOperations {
         vm.recordLogs();
         vm.prank(alice);
         burn(tokenId, config, "");
-        assertEq(_activityCount(vm.getRecordedLogs()), 0);
+        _assertClassified(vm.getRecordedLogs(), alice, -int256(LIQUIDITY), 0, 2);
         assertGt(IERC20(Currency.unwrap(currency0)).balanceOf(alice), before0);
         vm.expectRevert(bytes("NOT_MINTED"));
         posm.ownerOf(tokenId);
@@ -297,19 +300,36 @@ contract CuratorPassportCanonicalTest is Deployers, LiquidityOperations {
     }
 
     function _assertActivity(Vm.Log[] memory logs, address operator, int256 delta, uint64 version) internal view {
-        assertEq(_activityCount(logs), 1);
+        _assertClassified(logs, operator, delta, version, 0);
+    }
+
+    function _assertClassified(
+        Vm.Log[] memory logs,
+        address operator,
+        int256 delta,
+        uint64 version,
+        uint8 classification
+    ) internal view returns (ActivityPayload memory data) {
+        assertEq(_activityCount(logs), 1, "exactly one activity record");
         for (uint256 i; i < logs.length; i++) {
             if (
                 logs[i].emitter != address(passportHook) || logs[i].topics.length == 0
                     || logs[i].topics[0] != ACTIVITY_TOPIC
             ) continue;
-            assertEq(logs[i].topics[1], curatorId);
+            assertEq(logs[i].topics[1], classification == 0 ? curatorId : bytes32(0));
             assertEq(logs[i].topics[2], passport.computePositionKey(address(lpm), tokenId));
             assertEq(uint256(logs[i].topics[3]), tokenId);
-            assertEq(
-                logs[i].data,
-                abi.encode(operator, uint8(delta > 0 ? 0 : 1), delta, config.tickLower, config.tickUpper, version)
-            );
+            data = abi.decode(logs[i].data, (ActivityPayload));
+            assertEq(data.operator, operator);
+            assertEq(data.activityType, delta > 0 ? 0 : 1);
+            assertEq(data.liquidityDelta, delta);
+            assertEq(data.tickLower, config.tickLower);
+            assertEq(data.tickUpper, config.tickUpper);
+            assertEq(data.enrollmentVersion, version);
+            assertEq(data.poolId, PoolId.unwrap(config.poolKey.toId()));
+            assertEq(data.attributionType, classification);
+            return data;
         }
+        revert("activity missing");
     }
 }
