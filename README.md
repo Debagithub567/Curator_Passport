@@ -209,14 +209,137 @@ Do not claim complete curator-attributed history. Ownership checks are preserved
 - Router/intermediary execution, native tokens, metadata, deployed-network
   bytecode compatibility and public testnet execution are not verified by L1.
 
-## Next level: L2 deployment
+## L2: local Ethereum demo
 
-L2 should validate compatible Ethereum testnet PoolManager, PositionManager,
-Permit2 and native-wrapper addresses before deployment. Dry-run CREATE2 Hook
-mining and deployment, initialize one new hooked test-token pool, and record
-chain ID, addresses, pool key, deployment block and receipt hashes. First repeat
-the separate Alice/Bob transaction flow against the selected network. Do not
-assume published deployment addresses use the exact pinned source revision.
+Prerequisites: Python 3.9+ (standard library only), Git, and Foundry **v1.10.0**
+with `forge`, `cast` and `anvil` on `PATH`. From a fresh clone, initialize the
+pinned dependencies; deployment builds the required artifacts automatically:
 
-No private keys or RPC secrets belong in tracked configuration. L1 does not
-include deployment scripts or authorize a public deployment.
+```sh
+git submodule update --init --recursive
+python3 scripts/local_demo.py start
+```
+
+Keep that terminal open. `start` runs a Cancun Anvil node on loopback port 8545,
+chain ID **31337**, with ten unlocked development accounts. In another terminal
+at the repository root:
+
+```sh
+python3 scripts/local_demo.py deploy
+python3 scripts/local_demo.py seed
+python3 scripts/local_demo.py verify
+```
+
+`deploy` builds pinned artifacts, deploys canonical PoolManager/PositionManager,
+two mintable ERC20 tokens, Passport and a CREATE2-mined Hook with permission mask
+`0x0f00`, then initializes one hooked pool. The official pinned Permit2 runtime
+is provisioned with `anvil_setCode`; it has no deployment transaction.
+PositionManager uses zero descriptor and WETH addresses: NFT metadata and native
+wrapping are outside this ERC20-only fixture. Verification compares runtime code
+against compiled artifacts (masking immutable locations), checks dependency
+getters, pool identity and initialization, and validates canonical receipts.
+
+`seed` funds the roles and creates Atlas Liquidity (Bob) and Meridian Capital
+(Charlie). Alice owns enrolled NFTs 1 and 2 and an unenrolled NFT 3 available
+for a later live enrollment. Wallet consent, NFT approval and enrollment are
+separate transactions. A separate security position is exited and burned.
+Names/descriptions are unverified presentation metadata mapped to real curator
+IDs. Atlas's active management address is read from `activeAtlasManager`, since
+seeding includes rotation. Both curators remain ready for new activity.
+
+A clean seed records **98 transactions: 97 successful and one expected reverted
+strict-intent transaction**. It emits **14 Hook activities: 7 CURATOR, 6 LP and
+1 UNATTRIBUTABLE**. Transactions use real local EVM execution and receipts.
+No financial returns or historical timestamps are fabricated.
+
+To discard local chain state and regenerate all artifacts and seed data:
+
+```sh
+python3 scripts/local_demo.py recreate
+```
+
+`recreate` performs reset, deploy and seed against the running node. `reset`
+alone clears chain state and removes the manifest/evidence; follow it with
+`deploy` and `seed`. After restarting Anvil, use `recreate` before consuming
+artifacts. These operations are local only; the script rejects non-loopback RPC
+URLs, a chain ID other than 31337, and non-Anvil nodes. Commands must run
+sequentially because they update one shared manifest.
+
+For a different loopback port, supply the same `--rpc-url` to every command,
+including `start`, or set `CURATOR_RPC_URL`, for example
+`http://127.0.0.1:9545`. Only the unlocked local development accounts are used;
+no private keys or credentials are written to the manifest.
+
+### Live demo commands
+
+Run these after seeding; each operation checks its receipt and refreshes decoded
+RPC evidence through the deployment verifier:
+
+| Command (after `python3 scripts/local_demo.py`) | Purpose |
+|---|---|
+| `add --curator atlas` | Add liquidity with the current authorized Atlas manager and strict intent. |
+| `remove --curator atlas` | Remove a small amount while keeping the main position alive. |
+| `add --curator meridian` / `remove --curator meridian` | Execute the same flow as Charlie. |
+| `reject` | Mine an invalid enrollment-version intent; require status 0, no logs and unchanged liquidity. |
+| `rotate` | Request/accept a replacement manager, revoke the old member, separately approve the NFT, and execute new activity under the same curator ID. |
+| `exit` | Create a separate position, revoke its curator manager, prove Alice receives both tokens on full LP withdrawal, then burn the empty NFT. |
+| `verify` | Recheck deployment, identities, ownership, enrollment, activity classifications and receipts; regenerate decoded evidence. |
+
+For example:
+
+```sh
+python3 scripts/local_demo.py add --curator atlas
+python3 scripts/local_demo.py remove --curator atlas
+python3 scripts/local_demo.py reject
+python3 scripts/local_demo.py rotate
+python3 scripts/local_demo.py exit
+python3 scripts/local_demo.py verify
+```
+
+Repeated demonstrations add real transactions and change activity counts. The
+main positions and available enrollment position remain usable. Use `recreate`
+to restore the exact seeded baseline. `reject` returning exit code 0 means its
+expected on-chain rejection was verified, not that the transaction succeeded.
+
+### Deployment data and L3 handoff
+
+Generated, Git-ignored files are recreated from source:
+
+- `deployments/local/manifest.json`: schema version, source commit, network/RPC,
+  deployment block, role addresses, contract addresses, token metadata, PoolKey
+  and pool ID, actual curator IDs, position IDs, active manager, transaction
+  hashes/statuses/block hashes, runtime hashes, and ABI paths/SHA-256 hashes.
+- `deployments/local/abis/*.json`: exact compiled ABI arrays for Passport, Hook,
+  PoolManager, PositionManager, test token and Permit2 allowance interface. Paths
+  in `abiPaths` are relative to the manifest directory.
+- `deployments/local/evidence.json`: all 15 decoded `LiquidityActivity` fields,
+  classification counts, failed transactions, transaction/block hashes, block
+  numbers, log indices and actual block timestamps. Event IDs use
+  `chainId:transactionHash:logIndex`.
+
+For TypeScript, parse token IDs, liquidity, enrollment versions and signed token
+amounts/fees from their **decimal strings into `bigint`**, never `Number`.
+`initialSqrtPriceX96` is also a decimal string; bounded enums, ticks, decimals,
+counts and local block/time values are JSON numbers. Raw RPC event integers
+must likewise remain `bigint` when decoded. Use `network.chainId` and contract
+addresses from the manifest rather than hardcoding this local deployment.
+`sourceCommit` records HEAD when deployment ran; commit source changes before
+recreating when a reproducible committed reference is needed.
+
+`verify` retrieves Hook logs with `eth_getLogs` from `deploymentBlock`, decodes
+the event, checks position/pool keys, rejects duplicates and verifies every
+recorded receipt's block hash and status. For L3, query the Passport address
+with its ABI for registration, verification, wallet consent and enrollment
+events; query the Hook address for activity, and PositionManager for NFT
+transfers. These events are available through the same local RPC. Refresh the
+manifest and evidence after any reset; old transaction hashes are not a live
+deployment. A later frontend can demonstrate a new `add`/`remove` transaction
+without manually constructing calldata. No L3 data layer is implemented here.
+
+The Hook limitations documented above still apply: direct burn with liquidity
+is UNATTRIBUTABLE, empty burns and fee-only zero-delta operations emit no
+activity, enrollment storage can outlive an NFT, and revoking Passport
+membership does not revoke NFT approval. Token deltas are execution evidence,
+not profit or APY. This environment is demo-grade and uses local development
+accounts; public testnet deployment and network dependency validation are
+deferred to L8.
