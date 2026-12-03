@@ -143,10 +143,34 @@ See [INTEGRATION.md](INTEGRATION.md) for the server/client boundary and
   RPC connectivity and refresh before another action.
 
 This remains the documented hackathon scope: trusted registry verification,
-ERC20-only canonical PositionManager, no public deployment or production indexer.
+ERC20-only canonical PositionManager, a public Sepolia deployment and no production indexer.
 Recorded token deltas/fees are execution evidence, not profit, APY or monetary AUM.
 
 ## Sepolia and Vercel
+
+The actual public deployment is initialized. See the [deployment record](../deployments/sepolia/README.md)
+for addresses, NFT IDs, receipt evidence and costs. The manual demonstration uses
+LP NFT **#42895**, which remains unenrolled and unapproved.
+
+For a local frontend reading the public chain, no Anvil or local deployment is needed:
+
+```sh
+# after npm ci in both repository root and frontend/
+cd frontend
+export CURATOR_NETWORK=sepolia
+export CURATOR_RPC_URL=https://ethereum-sepolia-rpc.publicnode.com
+export NEXT_PUBLIC_CHAIN_ID=11155111
+export NEXT_PUBLIC_NETWORK_NAME='Ethereum Sepolia'
+export NEXT_PUBLIC_RPC_URL=https://ethereum-sepolia-rpc.publicnode.com
+export CURATOR_MANIFEST_PATH=../deployments/sepolia/manifest.json
+export CURATOR_LOG_BATCH_SIZE=1000
+npm run dev -- --port 3001
+```
+
+PublicNode passed the full live scoped read. The configured Chainstack plan
+rejected historical project logs, so keep that endpoint private and local for
+signed runner operations. An authenticated read backend can be configured later
+only after verifying the required historical-log access.
 
 [Public deployment handoff](../PUBLIC_DEPLOYMENT.md) contains exact Vercel settings,
 server/public environment boundaries, account setup and manual testing. The API

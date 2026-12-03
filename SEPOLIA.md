@@ -1,12 +1,13 @@
-# Sepolia deployment — L8.2A
+# Sepolia deployment and recovery
 
-The final request authorizes public deployment, initialization and GitHub main
-publication. Signers, funding and configured infrastructure were verified, but
-current public gas estimates exceed the existing 3M per-transaction gas-unit cap.
-No transaction has been signed or broadcast. See [PUBLIC_DEPLOYMENT.md](PUBLIC_DEPLOYMENT.md)
-for the concrete estimates, pending gas-cap decision, secure wallet import and
-Vercel handoff. The saved revised plan is read-only until that decision arrives.
-Public RPC bytecode estimation is authorized; `--allow-rpc-bytecode` records it.
+Public deployment and initialization are complete on Ethereum Sepolia. See the
+[public deployment record](deployments/sepolia/README.md) for actual contracts,
+PoolKey, curator IDs, NFT IDs, genuine transaction evidence and gas expenditure.
+[PUBLIC_DEPLOYMENT.md](PUBLIC_DEPLOYMENT.md) contains Vercel and wallet handoff.
+The existing private checkpoint is authoritative for recovery; never delete it or
+redeploy confirmed contracts. Vercel publication and real extension testing remain
+manual. Public bytecode estimation, the 16M gas-unit cap and deployment spending
+were explicitly authorized. No mainnet transactions were submitted.
 
 ## Verified infrastructure
 
@@ -211,7 +212,13 @@ zero native value. Override explicitly using:
 
 The fee is explicit and fixed, not an automatic fee escalator. If it is below the
 current base fee or a provider minimum, the runner stops or times out. Inspect
-privately before changing limits. No public estimates have been obtained yet.
+privately before changing limits. The public deployment used explicit overrides: `--max-gas 16000000`,
+`--gas-price-wei 1000000 --priority-fee-wei 1000`,
+`--max-tx-wei 10000000000000000 --max-total-wei 70000000000000000`.
+With `--priority-fee-wei`, gas-price is the EIP-1559 maximum fee, and the runner
+requires it to cover twice the current base fee plus priority; priority must meet
+the current RPC suggestion. Fees are rechecked before signing/resubmission.
+Reservations always use gas limit times maximum fee, not the lower effective fee.
 
 Checkpoint file: ignored `deployments/.sepolia-state/state.json`, mode 600, with
 an exclusive process lock. Back it up privately; **do not delete it to retry**.
@@ -268,11 +275,16 @@ D **0.01**, E **0.01** Sepolia ETH (**0.07 total**). This leaves room for the
 recording; keep access to more faucet ETH if current estimates are materially
 higher. Recheck actual balances and fee conditions before authorization.
 
-## L8.2B checkpoint
+## Execution checkpoint — complete
 
-Required before public execution: actual account mapping, encrypted keystores,
-funded balances, suitable RPC, and explicit user approval for external bytecode
-estimation and broadcast. Data adaptation, wallet selection and Vercel packaging
-are now implemented as described in PUBLIC_DEPLOYMENT.md; public hosting remains
-pending. No database, extra backend, generalized network framework or finalized
-smart-contract changes were introduced.
+Account mapping, encrypted signers, funding, official infrastructure, concrete
+estimates and explicit spending authorization were verified. The authorized 16M
+gas cap and EIP-1559 fee checks enabled successful deployment and initialization.
+All 40 canonical receipts, actual costs and remaining balances are in the
+[execution record](deployments/sepolia/execution.json). The available NFT #42895
+was preserved. Public API/browser acceptance and production packaging passed.
+
+The verified production reader uses PublicNode. The configured Chainstack plan
+rejected historical project logs; keep its authenticated endpoint private for
+local signed runner use. Vercel publication and actual extension testing remain
+manual. No database, extra backend or finalized contract changes were introduced.

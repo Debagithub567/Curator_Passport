@@ -57,7 +57,16 @@ export class PassportDataLayer {
     try {
       return await this.client.getLogs({ ...filter, fromBlock, toBlock } as Parameters<typeof this.client.getLogs>[0]);
     } catch (error) {
-      const message = error instanceof Error ? error.message : '';
+      // viem can wrap the provider's range/rate reason several causes deep.
+      // Inspect only for classification; never log these credential-bearing errors.
+      const reasons: string[] = [];
+      let cause: unknown = error;
+      for (let depth = 0; cause && typeof cause === 'object' && depth < 8; depth++) {
+        const value = cause as { message?: unknown; details?: unknown; cause?: unknown };
+        for (const text of [value.message, value.details]) if (typeof text === 'string') reasons.push(text);
+        cause = value.cause;
+      }
+      const message = reasons.join(' ');
       if (/429|rate.limit|timeout|503|502/i.test(message)) {
         if (attempt >= 2) throw error;
         await new Promise(resolve => setTimeout(resolve, 300 * 2 ** attempt));

@@ -2,45 +2,31 @@
 
 ## Current state
 
-No project contract has been deployed publicly and no public transaction has been
-broadcast by this work. Actual public gas expenditure is **zero**. Do not use
-isolated fork addresses/hashes as public evidence.
+The four project contracts are deployed on **Ethereum Sepolia (11155111)** and
+the pool, two curators and three NFTs are initialized. See the
+[public deployment record](deployments/sepolia/README.md) for actual addresses,
+curator IDs, NFT IDs, transaction links and account balances. Actual gas spending
+was **0.000000039614299637 Sepolia ETH** across **40** successful transactions.
 
-| Level | Engineering status | External completion |
-|---|---|---|
-| L8.2A | Official-infrastructure fork compatibility, signed runner, reviewable deployment plan, recovery tests complete | None required |
-| L8.2B | Four-contract deployment command prepared | Account/RPC/signers verified; gas-unit cap decision pending |
-| L8.3 | Two curators, consent, three NFTs, bounded approvals, strict additions/removals implemented and tested in fork | Public initialization pending |
-| L8.4A | Scoped live reads, network selection, bounded log queries, receipt retrieval and API coalescing implemented | Public manifest needed |
-| L8.4B | EIP-6963 selection, provider-bound EIP-1193 signing, network support and explorer links implemented | Real Phantom/MetaMask extension test pending |
-| L8.5 | Vercel configuration and clean build/asset tracing verified | Public artifacts pending; user handles Vercel publication |
-| L8.6 | Local-chain browser and isolated-fork acceptance passed | Genuine public-chain acceptance and recording pending |
+The available LP NFT **#42895** remains unenrolled and unapproved.
+The production build, public API, both profiles, all six route types, 15-field
+Hook evidence, canonical receipt and asset packaging checks passed. Automated
+browser verification was read-only and did not use real wallet extensions.
 
-The final execution request authorizes deployment, initialization and GitHub main
-publication, with aggregate gas spending capped at **0.07 Sepolia ETH**. Account
-setup is complete. The configured chain, five local signers, funded balances,
-official infrastructure hashes and relationships were verified on 2026-12-03
-(block 12264030). No transaction has been signed or broadcast.
+The user approved a 16M gas-unit cap after current public estimates exceeded the
+original 3M cap. Transactions used EIP-1559 with maxFeePerGas 1,000,000 wei and
+maxPriorityFeePerGas 1,000 wei. The runner checked fresh base and priority fees
+before each submission, applied 20% gas buffers, and retained **0.01 ETH per
+transaction / 0.07 ETH aggregate** spending limits. Preserve the existing ignored
+checkpoints; do not recreate wallets, delete state or redeploy confirmed contracts.
 
-**Current blocker: the existing 3M gas-unit limit.** The configured RPC estimates
-10,507,088 gas for Passport, 5,007,397 / 5,007,385 for the demo tokens, and
-9,025,116 for Hook. Explicit simulations at 2.5M and 3M gas fail as out of gas.
-The old Cancun fork gas measurements therefore do not establish the gas required
-on the current public network. No cause is inferred from these observations.
+GitHub publication is authorized. Vercel publication, real browser-wallet testing,
+manual acceptance, recording and hackathon submission are the user's tasks.
 
-A read-only revised plan is saved in the ignored checkpoint. It proposes a 16M
-per-transaction gas-unit limit and fixed **1,000,000 wei** fee (0.001 gwei), with
-20% gas buffers. The four deployments reserve **0.000035456385 ETH**; the existing
-0.01 ETH per-transaction spending cap and the user-required 0.07 ETH cumulative
-cap remain unchanged. This gas-unit limit increase requires the user's decision;
-it is **not approved by this document**. Never broadcast the revised plan until
-that decision arrives. Resume the existing checkpoint instead of deleting it.
+## Existing local account setup (reference)
 
-The verified balances were A 0.030, B 0.006, C 0.015, D 0.010 and E 0.010 Sepolia
-ETH. The replacement LP address is `0x863489E1421f1958252DB325F3AeCb08A143Eaf2`.
-The configured endpoint and all keystore/password files remain private and ignored.
-
-## Finish account setup locally
+Setup is complete. The commands in this section are initial-setup reference only;
+do not regenerate wallets or overwrite the current configuration.
 
 Use five disposable accounts: A deployer/admin/verifier; B first curator identity;
 C LP; D first curator manager; E second curator and its own manager. A sixth
@@ -92,11 +78,11 @@ Repeat address lookup for B–E and put only the public addresses into
 as an initial low-fee budget (0.07 total). Recheck actual fees before authorizing.
 The measured Cancun fork run used approximately **8.325M gas** for deployment,
 initialization and an extra demonstration. That is about 0.00833 ETH at 1 gwei;
-current public gas quotes have not yet been obtained.
+These historical fork measurements do not represent current public gas costs; see the actual execution record above.
 
-Tell the agent the path of the local env file after setup; do not paste its contents.
+Account setup and funding are already complete for this deployment. Do not recreate the accounts.
 
-## Review and approve before execution
+## Reviewed deployment and recovery
 
 The read-only commands below do not sign or broadcast. `plan` resolves the final
 CREATE addresses from A's nonce, constructs the final Hook arguments, mines its
@@ -126,15 +112,14 @@ python3 scripts/sepolia.py deploy --accounts deployments/sepolia/accounts.local.
 python3 scripts/sepolia.py initialize --accounts deployments/sepolia/accounts.local.json --broadcast --allow-rpc-bytecode
 ```
 
-These commands are **prepared instructions, not an approval granted by this document**.
+Public deployment and initialization have already completed under explicit user authorization. The generic commands above document runner entrypoints; resuming this deployment must also use the EIP-1559 fee and spending flags shown in the recording command below.
 See [SEPOLIA.md](SEPOLIA.md) for recovery, limits, account roles and individual
 initialization steps. Preserve private checkpoints and resume confirmed work.
 Never delete checkpoints to force a fresh deployment.
 
 After public execution, the authoritative project addresses, NFT IDs, hashes,
 ABIs and integrity hashes are in `deployments/sepolia/manifest.json` and
-`evidence.json`. Review and commit them. At present those files intentionally do
-not exist. Existing official Uniswap addresses are listed in SEPOLIA.md.
+`evidence.json`. Review and commit them. Those files now contain genuine public deployment evidence. Official Uniswap addresses are listed in SEPOLIA.md.
 
 ## Public data architecture
 
@@ -177,13 +162,22 @@ Set the following in Production and Preview environments:
 
 ```text
 CURATOR_NETWORK=sepolia
+CURATOR_RPC_URL=https://ethereum-sepolia-rpc.publicnode.com
 NEXT_PUBLIC_CHAIN_ID=11155111
 NEXT_PUBLIC_NETWORK_NAME=Ethereum Sepolia
 NEXT_PUBLIC_RPC_URL=https://ethereum-sepolia-rpc.publicnode.com
 CURATOR_MANIFEST_PATH=../deployments/sepolia/manifest.json
-SEPOLIA_RPC_URL=<authenticated Chainstack HTTPS endpoint; server only>
 CURATOR_LOG_BATCH_SIZE=1000
 ```
+
+The production reader uses the explicitly configured PublicNode endpoint above.
+The configured Chainstack plan returned nested log-range and archive-plan errors
+for project history; the reader now handles nested range errors, but the plan
+restriction remains external. PublicNode passed the complete scoped read. Keep
+Chainstack in the ignored local SEPOLIA_RPC_URL for signed runner operations. If
+you later use an authenticated read provider, put it only in server-side
+CURATOR_RPC_URL (or SEPOLIA_RPC_URL with CURATOR_RPC_URL unset), after verifying
+its historical-log support. Never put it in NEXT_PUBLIC_* variables.
 
 Do not set keystore/password variables on Vercel. Do not put Chainstack credentials
 in `NEXT_PUBLIC_*`. `.env*`, local checkpoints, dependencies and test artifacts
@@ -192,10 +186,8 @@ deployment artifacts. `next.config.ts` traces root imports and explicitly includ
 the selected manifest and ABI JSON files.
 
 `check:package` verifies every traced ABI's SHA-256 and rejects simulation/local
-manifests for public publication. The clean-build test used marked fork artifacts
-and a nonfunctional test credential solely to verify packaging and client-secret
-exclusion. This is not a deployed public site. No Vercel account access or live URL
-was available in this session.
+manifests for public publication. The final production build used genuine public deployment artifacts and passed
+packaging and client-secret exclusion. No Vercel publication was performed.
 
 GitHub main publication is authorized by the final execution request.
 Once connected, main commits trigger Production and other branches can create
@@ -253,12 +245,14 @@ Manual public acceptance and recording sequence:
 8. Perform a full LP exit only after recording the live position. Test negative
    strict-intent cases through simulation/fork tests instead of paying for reverts.
 
-Exact existing-position curator command after public approval/setup:
+Exact curator command after manually enrolling the available NFT with Atlas and separately approving its manager:
 
 ```sh
 python3 scripts/sepolia.py add --position available --curator atlas \
   --operation-id recording-add-01 --amount 10000000000000000 \
-  --accounts deployments/sepolia/accounts.local.json --broadcast --allow-rpc-bytecode
+  --accounts deployments/sepolia/accounts.local.json --broadcast --allow-rpc-bytecode \
+  --max-gas 16000000 --gas-price-wei 1000000 --priority-fee-wei 1000 \
+  --max-tx-wei 10000000000000000 --max-total-wei 70000000000000000
 ```
 
 Replace `add` with `remove` and use another operation ID for removal. IDs are
@@ -267,9 +261,10 @@ resolved from the receipt-derived manifest, never hardcoded to NFT #3.
 The automated browser suite covers the same six routes and permission lifecycles
 on disposable Anvil, using actual local receipts and an injected test bridge.
 Separate fork tests exercise official Sepolia infrastructure, high global NFT IDs,
-strict attribution, burn ordering and LP exits. Genuine public acceptance and the
-final **Discover → Evaluate → Enroll → Approve → Execute → Verify** recording
-must wait until the public transactions and HTTPS deployment are complete.
+strict attribution, burn ordering and LP exits. Read-only public acceptance passed.
+The final **Discover → Evaluate → Enroll → Approve → Execute → Verify** recording
+uses these public artifacts after the user publishes the HTTPS site. NFT #42895
+has been preserved for this flow. Real extension prompts remain unverified.
 
 ## Reproduce verification
 

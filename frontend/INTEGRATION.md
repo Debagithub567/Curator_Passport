@@ -1,4 +1,12 @@
 > L8 update: [PUBLIC_DEPLOYMENT.md](../PUBLIC_DEPLOYMENT.md) supersedes local-only
+
+Public Sepolia deployment is complete. The production reader is configured with
+`CURATOR_RPC_URL=https://ethereum-sepolia-rpc.publicnode.com`, which passed scoped
+history and fixed-block state reconstruction. The configured Chainstack plan
+rejected historical logs; its authenticated endpoint remains private for local
+signed deployment-runner use. See [PUBLIC_DEPLOYMENT.md](../PUBLIC_DEPLOYMENT.md)
+for current settings and [public evidence](../deployments/sepolia/README.md).
+The local Anvil integration below remains available independently.
 > configuration and wallet-selection details below. The reader now scopes shared
 > PositionManager logs to project NFT IDs; the API coalesces concurrent reads,
 > selects the network explicitly and sanitizes RPC errors.

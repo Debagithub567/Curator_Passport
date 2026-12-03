@@ -39,3 +39,19 @@ test('bounded log limits split ranges and retain project filters',async t=>{
   await reader.refresh();assert.ok(rejected>0);
   assert.deepEqual(complete,[[10n,13n],[14n,17n],[18n,21n],[22n,25n]]);
 });
+
+test('nested provider range errors split indexed NFT queries without widening scope',async t=>{
+  const reader=new PassportDataLayer({...config,trackedTokenIds:[42895n]},17n);
+  t.mock.method(reader.client,'getChainId',async()=>11155111);
+  t.mock.method(reader.client,'getTransactionReceipt',async()=>({blockHash:zeroHash,status:'success'}));
+  t.mock.method(reader.client,'getBlock',async()=>({number:25n,hash:zeroHash}));
+  let completed=0;
+  t.mock.method(reader.client,'getLogs',async(input:Record<string,unknown>&{fromBlock:bigint;toBlock:bigint})=>{
+    if(input.address===config.contracts.positionManager) assert.deepEqual(input.args,{id:[42895n]});
+    else assert.deepEqual(input.address,[config.contracts.passport,config.contracts.hook]);
+    if(input.toBlock-input.fromBlock>3n) throw new Error('Invalid RPC parameters',{
+      cause:new Error('RPC request failed',{cause:new Error('Block range limit exceeded')})});
+    completed++;return [];
+  });
+  await reader.refresh();assert.equal(completed,12);
+});

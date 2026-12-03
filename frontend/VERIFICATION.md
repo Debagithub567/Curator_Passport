@@ -1,5 +1,16 @@
 # L8 engineering verification — 3 December 2026
 
+Current public release: see the [Sepolia deployment record](../deployments/sepolia/README.md)
+and [public browser evidence](../deployments/sepolia/public-verification.json).
+The release uses genuine public state and the explicit PublicNode read backend.
+Root TypeScript and 9 data tests, 15 runner tests, frontend TypeScript and 16 tests,
+production build and packaging passed. Real wallet extension testing remains
+manual; use the disposable LP and public NFT **#42895** with the
+[public recording instructions](../PUBLIC_DEPLOYMENT.md).
+
+The following L6 results are historical local-Anvil verification, not public
+Sepolia transactions or the current manual recording setup.
+
 - All 94 existing Solidity tests pass; three focused Sepolia fork tests passed
   against official infrastructure. The signed runner also passed a latest-state
   fork with a mined Hook, strict activity, 44 successful local transactions and
@@ -111,7 +122,7 @@ Browser automation uses a test EIP-1193 bridge to unlocked Anvil accounts. It is
 not a MetaMask/Rabby/other extension and does not verify a human confirmation
 popup, physical device, or cross-browser matrix.
 
-Before recording, open http://localhost:3001/positions with a compatible extension,
+For an optional Anvil-only extension check, open http://localhost:3001/positions with a compatible extension,
 select disposable Alice (`0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc`) on chain 31337,
 connect and confirm three owned NFTs with #3 available. Then follow the README
 recording sequence and confirm each transaction in the actual extension. This

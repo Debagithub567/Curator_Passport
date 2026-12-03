@@ -8,17 +8,23 @@ it does **not** grant NFT management permission or restrict strategy execution.
 ## L1 status
 
 Canonical integration, wallet consent, final activity evidence and supported
-position closure are covered by 94 executable Foundry tests. L2 adds local Anvil deployment, L3 adds live data reads, and L6 adds the integrated
-frontend described below. Sepolia deployment tooling, scoped public data reads, wallet selection and Vercel configuration are now implemented; signers and funding are verified, but public deployment is blocked by current gas estimates exceeding the existing 3M gas-unit cap. Financial analytics remain unavailable. The L1 behavior described here supersedes
-older implementation assumptions in the design documents.
+position closure are covered by 94 Foundry tests. The public Ethereum Sepolia
+ecosystem is deployed and initialized: two verified curator identities, three
+canonical NFTs and seven genuine Hook activity events. Financial analytics remain
+unavailable. No finalized smart contract code changed during deployment.
 
 ## Sepolia and hosting status
 
-See [PUBLIC_DEPLOYMENT.md](PUBLIC_DEPLOYMENT.md) for account setup, safe signing,
-Vercel settings, manual acceptance and recording. [SEPOLIA.md](SEPOLIA.md) records
-verified Uniswap infrastructure and runner recovery. Public project contracts
-have not been broadcast yet: increasing the gas-unit cap needs a user decision.
-No gas has been spent. Isolated fork hashes are not public evidence.
+See the [public deployment record](deployments/sepolia/README.md) for all actual
+addresses, curator IDs, NFT IDs, transactions, gas costs and verification evidence.
+The available LP demonstration NFT is **#42895**, preserved unenrolled and
+unapproved. Pool ID: `0xd89ebeba258c8a33cb5f7f4f9b75a6e1b2681218cfe913d2c4ab59da7008addf`.
+
+[PUBLIC_DEPLOYMENT.md](PUBLIC_DEPLOYMENT.md) provides exact Vercel settings,
+secure LP wallet import and the manual recording sequence. [SEPOLIA.md](SEPOLIA.md)
+records infrastructure and runner recovery. The production build, asset packaging
+and read-only public browser acceptance passed. Vercel publication, real wallet
+extension testing, recording and submission remain the user's tasks.
 
 The approved frontend supports local Anvil and Sepolia, explicit injected-wallet
 selection and network-aware receipt links. The Node API reads only project NFT

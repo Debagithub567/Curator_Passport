@@ -1,0 +1,62 @@
+{
+  "chainId": 11155111,
+  "apiDurationMs": 5898,
+  "observedAt": "2026-12-03T16:52:35.524Z",
+  "block": "12264206",
+  "source": "live",
+  "routeTypes": 6,
+  "profiles": [
+    {
+      "id": "0x2d0ea186b7b3af245f343fa8764a4e81fc1597197b38097540feaf028383dae4",
+      "name": "Atlas Liquidity",
+      "operations": 2
+    },
+    {
+      "id": "0xa679286ab6b0d3088cfc087692e68b3862f7b1efd5c52994cb7b0aef9a0ddf1e",
+      "name": "Meridian Capital",
+      "operations": 2
+    }
+  ],
+  "positions": [
+    {
+      "tokenId": "42893",
+      "curator": "0x2d0ea186b7b3af245f343fa8764a4e81fc1597197b38097540feaf028383dae4",
+      "approved": true
+    },
+    {
+      "tokenId": "42894",
+      "curator": "0xa679286ab6b0d3088cfc087692e68b3862f7b1efd5c52994cb7b0aef9a0ddf1e",
+      "approved": true
+    },
+    {
+      "tokenId": "42895",
+      "curator": null,
+      "approved": false
+    }
+  ],
+  "activityCount": 7,
+  "hookFields": 15,
+  "receipt": {
+    "hash": "0x4ecf9f8617b8121eaa5cdb03537af910902c6cb19fe759a2adbc5fb3ae336b3c",
+    "status": "success",
+    "blockHash": "0xa41033994c6f4f2497fdc40be949ce703e6f7f41b605480778592ec706051b7b"
+  },
+  "explorerLinks": [
+    "https://sepolia.etherscan.io/tx/0x4ecf9f8617b8121eaa5cdb03537af910902c6cb19fe759a2adbc5fb3ae336b3c",
+    "https://sepolia.etherscan.io/address/0xfc6c96ad1be8e8d41272d7eb05c801672f880f00"
+  ],
+  "extensionsVerified": false,
+  "transactionsSubmitted": 0,
+  "checks": [
+    "live Sepolia API",
+    "two verified curators",
+    "project scoped three NFTs",
+    "four CURATOR and three LP events",
+    "six routes, both profiles and comparison metrics",
+    "15 Hook fields",
+    "canonical receipt",
+    "Sepolia explorer links",
+    "missing wallet handling",
+    "available NFT unenrolled and unapproved"
+  ]
+}

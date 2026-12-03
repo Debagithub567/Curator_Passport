@@ -1,0 +1,25 @@
+{
+  "verifiedAt": "2026-12-03T16:53:20.108808+00:00",
+  "runnerSafetyTests": {
+    "passed": 15
+  },
+  "dataTests": {
+    "passed": 9,
+    "typecheck": "passed"
+  },
+  "frontendTests": {
+    "passed": 16,
+    "typecheck": "passed"
+  },
+  "contractChanges": false,
+  "solidityRegression": "94 existing tests and 3 focused fork tests previously passed; no contract changes or redundant rerun",
+  "productionBuild": "passed; genuine public Sepolia manifest, webpack production build",
+  "productionPackaging": "passed; manifest and six SHA-256 checked ABIs in API trace",
+  "secretExclusion": "passed; configured endpoint, authentication path tokens and passwords absent from release files and all client assets; no private environment or keystore/password file in API trace",
+  "gitWhitespace": "passed",
+  "vercelPublished": false,
+  "realWalletExtensionsVerified": false,
+  "productionReadRpc": "https://ethereum-sepolia-rpc.publicnode.com",
+  "deploymentRpc": "private configured Chainstack; endpoint excluded",
+  "providerLimitation": "Configured Chainstack plan rejects historical project logs; use the verified PublicNode read backend"
+}

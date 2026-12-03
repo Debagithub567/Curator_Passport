@@ -1,0 +1,71 @@
+{
+  "chainId": 11155111,
+  "deployer": "0x1a856ec767d1b14ddce31346a604806285b6ccb6",
+  "startNonce": 0,
+  "gasPriceWei": "1000000",
+  "maxTotalWei": "70000000000000000",
+  "balanceWei": "30000000000000000",
+  "estimatesComplete": true,
+  "transactions": [
+    {
+      "label": "deploy:passport",
+      "nonce": 0,
+      "address": "0xd369d89ba6a7a4cb917414d4175cada8cdf7e5c9",
+      "constructorArgs": [
+        "0x1a856ec767d1b14ddce31346a604806285b6ccb6"
+      ],
+      "initCodeHash": "0xbed75f187db939183003bb2bcd7c8afb81d444660a607c35b78499aa78b8477a",
+      "estimatedGas": 10507088,
+      "reservedWei": "12608506000000"
+    },
+    {
+      "label": "deploy:demoDollar",
+      "nonce": 1,
+      "address": "0x851d63410292c929b7c4001fa752562a091347bb",
+      "constructorArgs": [
+        "Curator Passport DEMO Dollar",
+        "CPDUSD",
+        18
+      ],
+      "initCodeHash": "0x8fe155528c5d32469b53bdc6099249eb94511ad6788affd131684d340f7deef6",
+      "estimatedGas": 5007397,
+      "reservedWei": "6008877000000"
+    },
+    {
+      "label": "deploy:demoEther",
+      "nonce": 2,
+      "address": "0x1d88729d3195fccb2b035fc8753b0e20e1147e44",
+      "constructorArgs": [
+        "Curator Passport DEMO Ether",
+        "CPDETH",
+        18
+      ],
+      "initCodeHash": "0xc68ffe75cd6ba6946d7f6d5fc1c116191ec35fb9441280a95aa8a4c7431ef9f5",
+      "estimatedGas": 5007385,
+      "reservedWei": "6008862000000"
+    },
+    {
+      "label": "deploy:hook",
+      "nonce": 3,
+      "address": "0xfc6c96ad1be8e8d41272d7eb05c801672f880f00",
+      "constructorArgs": [
+        "0xe03a1074c86cfedd5c142c4f04f1a1536e203543",
+        "0xd369d89ba6a7a4cb917414d4175cada8cdf7e5c9",
+        "0x429ba70129df741b2ca2a85bc3a2a3328e5c09b4"
+      ],
+      "initCodeHash": "0x1704a943e02a3333da10c71dcd9eee590531741a6ef2782183e0ced7abae8e25",
+      "to": "0x4e59b44847b379578588920ca78fbf26c0b4956c",
+      "estimatedGas": 9025116,
+      "reservedWei": "10830140000000"
+    }
+  ],
+  "priorityFeeWei": 1000,
+  "feeCheck": {
+    "blockNumber": 12264063,
+    "baseFeePerGas": "50",
+    "suggestedPriorityFeePerGas": "2",
+    "maxFeePerGas": "1000000",
+    "maxPriorityFeePerGas": "1000"
+  },
+  "maxGas": 16000000
+}
