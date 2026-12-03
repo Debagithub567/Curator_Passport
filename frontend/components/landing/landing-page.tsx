@@ -30,7 +30,7 @@ const flowNames = [
 export function LandingPage() {
   const { state, curators, positions, activities, alice, faqs, cBy, pBy } =
     usePassport();
-  if (!curators.length) return <main className="page"><h1>Curator Passport</h1><p>No registered curators yet.</p>{navbtn("Open workspace", "/curators", "primary")}</main>;
+  if (!curators.length || !positions.length) return <main className="page"><h1>Curator Passport</h1><p>No registered curators yet.</p>{navbtn("Open workspace", "/curators", "primary")}</main>;
   return (
     <>
       <div className="nav-line">

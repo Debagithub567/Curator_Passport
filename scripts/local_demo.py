@@ -567,15 +567,22 @@ class Demo:
         self.save()
         print(json.dumps({'verifiedAtBlock': verified_block, 'activityCounts': counts, 'manifest': str(MANIFEST.relative_to(ROOT))}), flush=True)
 
-    def live(self, kind, curator):
+    def live(self, kind, curator, token_id=None):
         m = self.load()
         position = m['positions'][curator]
+        target = str(token_id) if token_id is not None else position['tokenId']
+        enrollment = self.enrollment(target)
+        check('0x' + enrollment[0] == position['curatorId'] and uint(enrollment[2]) > 0 and uint(enrollment[3]) == 1,
+              'Target NFT must be actively enrolled with the selected curator')
+        check(address(self.read_words(m['contracts']['positionManager'], 'ownerOf(uint256)', target)[0]) == address(enrollment[1]),
+              'Target NFT ownership no longer matches enrollment')
         sender = m['activeAtlasManager'] if curator == 'atlas' else m['roles']['charlie']
-        intent = encode('f(bytes32,uint64)', position['curatorId'], uint(self.enrollment(position['tokenId'])[2]))
+        intent = encode('f(bytes32,uint64)', position['curatorId'], uint(enrollment[2]))
         amount = 10**16
         if kind == 'remove':
-            check(self.liquidity(position['tokenId']) > amount, 'Keep main demo position alive; add first')
-        self.activity(kind, sender, position['tokenId'], amount, intent, 'live:' + kind + ':' + curator)
+            check(self.liquidity(target) > amount, 'Keep demo position alive; add first')
+        label = 'live:' + kind + ':' + curator + (':token-' + target if token_id is not None else '')
+        self.activity(kind, sender, target, amount, intent, label)
         self.verify()
 
     def reset(self):
@@ -593,14 +600,17 @@ def main():
                                            'verify', 'reset', 'recreate'])
     parser.add_argument('--rpc-url', default=os.environ.get('CURATOR_RPC_URL', 'http://127.0.0.1:8545'))
     parser.add_argument('--curator', choices=['atlas', 'meridian'], default='atlas')
+    parser.add_argument('--token-id', type=int, help='Owned NFT already enrolled and separately approved through the frontend; add/remove only')
     args = parser.parse_args()
+    if args.token_id is not None and (args.command not in ('add', 'remove') or args.token_id <= 0):
+        parser.error('--token-id requires add/remove and a positive NFT ID')
     demo = Demo(args.rpc_url)
     if args.command == 'start':
         port = urllib.parse.urlsplit(args.rpc_url).port or 8545
         os.execvp('anvil', ['anvil', '--silent', '--chain-id', '31337', '--host', '127.0.0.1',
                            '--port', str(port), '--hardfork', 'cancun', '--accounts', '10'])
     if args.command in ('add', 'remove'):
-        demo.live(args.command, args.curator)
+        demo.live(args.command, args.curator, args.token_id)
     elif args.command == 'recreate':
         demo.reset()
         demo.deploy()

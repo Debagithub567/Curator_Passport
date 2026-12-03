@@ -13,19 +13,14 @@ export function ActivityChart({
     usePassport();
   const other = curators.find((x) => x.id !== c.id) ?? c;
   const scale = Math.max(1, c.ops, compare ? other.ops : c.ops);
-  const days = [
-    ...new Set(activities.map((a) => a.timestamp.slice(0, 10))),
-  ].sort();
+  const timeline = activities.filter(a => a.classification === "CURATOR" && (a.curator === c.id || (compare && a.curator === other.id)));
+  const days = timeline.map(a => a.timestamp);
   const path = (who: CuratorView) => {
     let cumulative = 0;
-    return days
-      .map((day, index) => {
-        cumulative += activities.filter(
-          (a) => a.classification === "CURATOR" && a.curator === who.id && a.timestamp.slice(0, 10) === day,
-        ).length;
-        return `${index ? "L" : "M"}${days.length === 1 ? 580 : index * (560 / Math.max(1, days.length - 1)) + 20} ${180 - (cumulative / scale) * 155}`;
-      })
-      .join(" ");
+    return timeline.map((record, index) => {
+      if (record.curator === who.id) cumulative++;
+      return `${index ? "L" : "M"}${index * (560 / Math.max(1, timeline.length - 1)) + 20} ${180 - cumulative / scale * 155}`;
+    }).join(" ") || "M20 180L580 180";
   };
   const d = path(c);
   return (

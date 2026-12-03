@@ -63,7 +63,7 @@ export function projectSnapshot(s: Snapshot, c: DeploymentConfiguration): ViewSn
       valid: p.metrics.currentlyValidEnrolledPositions, historical: p.metrics.distinctManagedPositions,
       first: iso(p.metrics.firstActivity?.timestamp), last: iso(p.metrics.latestActivity?.timestamp),
       fees: p.metrics.recordedTokens.map(t => [t.symbol, formatUnits(t.accruedFees, t.decimals)]),
-      historicalPositions: p.positions.filter(x => x.burned || !x.enrollment.valid).map(x => ({
+      historicalPositions: p.positions.filter(x => x.closed || !x.enrollment.valid).map(x => ({
         id: x.tokenId.toString(), pair: `${t0.symbol} / ${t1.symbol}`, ownerLabel: x.owner ?? 'Burned NFT',
         version: x.enrollment.version.toString(), valid: x.enrollment.valid, lifecycle: x.burned ? 'Burned' : x.closed ? 'Closed' : 'Stale enrollment',
       })),

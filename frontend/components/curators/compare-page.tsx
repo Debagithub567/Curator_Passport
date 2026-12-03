@@ -18,6 +18,7 @@ import { AppShell } from "@/components/layout/app-shell";
 export function ComparePage() {
   const { state, curators, positions, activities, alice, faqs, cBy, pBy } =
     usePassport();
+  if (curators.length < 2) return <AppShell title="Compare"><div className="empty"><h3>Two registered curators are needed for comparison</h3></div></AppShell>;
   let choices = state.compare.slice();
   if (!choices.length) choices = curators.slice(0, 2).map((c) => c.id);
   if (choices.length === 1)
