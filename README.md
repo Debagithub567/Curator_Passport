@@ -8,8 +8,8 @@ it does **not** grant NFT management permission or restrict strategy execution.
 ## L1 status
 
 Canonical integration, wallet consent, final activity evidence and supported
-position closure are covered by 94 executable Foundry tests. There is no public deployment, frontend, indexer or
-financial analytics implementation yet. The L1 behavior described here supersedes
+position closure are covered by 94 executable Foundry tests. L2 adds local Anvil deployment, L3 adds live data reads, and L6 adds the integrated
+frontend described below. Public deployment and financial analytics remain unimplemented. The L1 behavior described here supersedes
 older implementation assumptions in the design documents.
 
 ## Build and verify
@@ -448,3 +448,46 @@ to revive. Consumers should use the shared models and explicit `BigInt` conversi
 The npm lockfile pins the dependency tree. A same-major `ws` override supplies
 the patched transitive dependency while retaining the selected Viem version;
 the data reader uses HTTP transport. Contract dependencies and ABI remain frozen.
+
+
+## L6: integrated frontend and recording
+
+The approved six-page frontend is in `frontend/`. Install both root and frontend
+npm dependencies; keep Anvil running. From the root:
+
+```sh
+npm ci
+python3 scripts/local_demo.py verify
+cd frontend
+npm ci
+npm run dev -- --port 3001
+```
+
+Open **http://localhost:3001**. For a new/reset Anvil node, use the existing L2
+`start` and `recreate` workflow first. The frontend server reloads the current
+manifest on every request and uses the existing L3 reader; no database or fixture
+fallback is introduced. The white landing announcement strip is removed, with
+the approved styles preserved.
+
+See [frontend/README.md](frontend/README.md) for wallet configuration, exact account
+roles, startup/production commands, recording steps and troubleshooting.
+[frontend/INTEGRATION.md](frontend/INTEGRATION.md) explains the live read/write
+boundaries; [frontend/VERIFICATION.md](frontend/VERIFICATION.md) distinguishes
+actual local-chain/browser checks from the manual wallet-extension check.
+
+After Alice enrolls and separately approves NFT #3 in the frontend, execute:
+
+```sh
+python3 scripts/local_demo.py add --curator atlas --token-id 3
+```
+
+Refresh Activity & Evidence to inspect the new CURATOR event and receipt. This
+runner extension preserves existing commands; it uses the current curator wallet
+and on-chain enrollment version rather than fabricating attribution.
+
+Frontend regression commands are `npm run typecheck`, `npm test`, `npm run build`
+from `frontend/`. Explicit `npm run test:browser` performs actual Anvil writes
+through an automated EIP-1193 test provider and restores the clean seed afterward.
+It requires a running frontend and Playwright Chromium; it does not verify a
+human wallet-extension confirmation popup. Run it separately from root
+`npm run test:integration` and other demo transactions.

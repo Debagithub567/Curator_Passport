@@ -1,95 +1,147 @@
-# Curator Passport — approved frontend export
+# Curator Passport frontend
 
-Complete Next.js App Router, React and TypeScript frontend, converted from the approved interactive preview. The approved CSS, SVG chart geometry, original logo, cards, responsive breakpoints, navigation and interactions are retained. The removed footer notice stays removed.
+The approved six-page Next.js application connects to the existing L3 reader and
+local Ethereum contracts. Layouts, styles, assets and responsive breakpoints are
+preserved. The landing announcement strip is removed. Application reads are live;
+fixtures are isolated to tests and there is no demo-mode toggle or fallback.
 
-This export is a frontend handoff. It does not deploy anything, connect to a blockchain, modify contracts or replace the existing L0–L3 implementation.
+## Start locally
 
-## Install and run
+Prerequisites: Node.js 22+, npm, Python 3.9+, Foundry v1.10.0 and recursively
+initialized Git submodules. Run root `npm ci` as well as frontend `npm ci` because
+the server bridge imports the root L3 package.
 
-Place the complete `frontend/` directory inside the existing Curator Passport repository. Use Node.js 20.9 or later (Node 22 or 24 recommended for this package).
-
-```bash
-cd frontend
-cp .env.example .env.local
+```sh
+# repository root
 npm ci
-npm run dev
+python3 scripts/local_demo.py start
 ```
 
-Open http://localhost:3000. The dev launcher also accepts `--port 3001`; it normalizes optional preview runner flags to Next.js arguments.
+Keep Anvil running. In another terminal, from the repository root:
 
-```bash
+```sh
+# For a new node only. Do not recreate a healthy in-use demo unnecessarily.
+python3 scripts/local_demo.py recreate
+python3 scripts/local_demo.py verify
+cd frontend
+npm ci
+npm run dev -- --port 3001
+```
+
+Open **http://localhost:3001**. Development and production use webpack to resolve
+the existing L3 TypeScript modules' `.js` import convention.
+
+```sh
+# frontend/
 npm run typecheck
 npm test
 npm run build
-npm start
+npm start -- --port 3001
 ```
 
-`npm ci` installs the exact dependencies from the included lockfile. `typecheck` runs strict TypeScript checking. `test` verifies fixture integrity, permission independence, cancellation, fail-closed live mode and exact integer formatting. `build` produces the production Next.js app. `start` serves that build locally.
+Stop the development server before starting production on the same port. Anvil
+must remain running for both. Configuration defaults need no environment file.
+Optional server-only `CURATOR_MANIFEST_PATH` is relative to frontend's cwd and
+`CURATOR_RPC_URL` overrides its endpoint. Public `NEXT_PUBLIC_RPC_URL` must point
+to the same local chain for browser simulations/receipts. Never use credentialed
+endpoints in public environment variables. See `.env.example`.
 
-## Included routes
+## Browser wallet
 
-| Page | Route | Implementation |
-| --- | --- | --- |
-| Landing | `/` | `components/landing/landing-page.tsx` |
-| Discover | `/curators` | `components/curators/discover-page.tsx` |
-| Curator Passport | `/curators/[id]` | `components/curators/profile-page.tsx` |
-| Compare | `/compare` | `components/curators/compare-page.tsx` |
-| My Positions | `/positions` | `components/positions/positions-page.tsx` |
-| Activity & Evidence | `/activity` | `components/activity/activity-page.tsx` |
+Use a compatible injected EIP-1193 Ethereum wallet, for example a browser wallet
+that supports adding a custom network. Configure:
 
-Profiles resolve structured data by ID; Atlas and Meridian use the same reusable page component. Next.js supplies its standard internal not-found response; no extra product page or separate demo mode is added.
+- Network: Local Ethereum
+- RPC: `http://127.0.0.1:8545`
+- Chain ID: `31337`
+- Currency: ETH
+- Explorer: leave blank; use the internal receipt drawer.
 
-## Review the included behavior
+Import the disposable Anvil account numbered **2** (third default account) using
+its key from your local Anvil account output. Do not put that key in this app,
+repository or chat. Verify the resulting Alice address is
+`0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc`. Other roles and the current Atlas
+manager are public addresses in `deployments/local/manifest.json`. Do not use a
+personal or funded mainnet account for this local demonstration.
 
-- Discover: search by name/ID, verification filter, sorting, grid/list toggle, comparison tray.
-- Profile: overview, wallets, positions and activity tabs; copy IDs; read-only wallet history.
-- Compare: replace either curator, compare evidence and token-specific fees, choose an enrollment preference.
-- My Positions: connect Alice's illustrative account. Enroll position #1043. NFT approval is a separate review and transaction. Inspect #1042 and #1044 to test permission removal and unenrollment independently.
-- Transaction dialogs: awaiting confirmation, pending, success, reject and revert. Reverting or cancelling pending fixture actions leaves state unchanged.
-- Activity: classification/operation/curator/position/operator/date/hash filters, all 15 event fields, internal receipt panel.
-- Landing: Hook step navigation, FAQ accordions, all CTAs and footer links.
-- State inspector: disconnected/connected flows, incorrect network, RPC failure, missing manifest, empty data, no owned positions, no enrolled positions and refresh failure.
+The app connects the account actually selected by the wallet, not a hardcoded LP.
+Account/network changes update the session. A wrong network blocks writes and
+provides a switch action; unsupported wallets may require manual network setup.
+Disconnect ends the app session; it does not lock or uninstall the wallet.
+If a wallet retains pending nonce history after Anvil recreation, clear its local
+activity/nonce cache before recording. Reconnect after a full browser reload.
 
-Fixtures are centralized in `lib/fixtures/seed.ts`, cloned per adapter instance and kept in memory. Reloading resets the illustrative state. Fixture actions never access a browser wallet, request signatures or generate transaction hashes. Hash filtering is available for the future live adapter; seed records have no hashes and searching a nonempty hash returns no records. Identifier and event values are marked illustrative in the existing preview treatment.
+## Recording sequence
 
-## Project layout
+Start from the clean seed: two curators, 98 recorded runner transactions and 14
+Hook events (7 CURATOR / 6 LP / 1 UNATTRIBUTABLE).
 
-```text
-frontend/
-├── app/                       # six App Router entry points and root provider
-├── components/
-│   ├── landing/
-│   ├── layout/
-│   ├── curators/
-│   ├── positions/
-│   ├── activity/
-│   ├── charts/
-│   └── ui/                    # primitives, Lucide renderer, dialogs and modal frame
-├── lib/
-│   ├── adapters/              # read, wallet and transaction ports; explicit modes
-│   ├── fixtures/              # all illustrative records
-│   ├── state/                 # application state and semantic actions
-│   ├── types/                 # view types and type-only existing L3 contracts
-│   ├── formatters/            # bigint-safe formatting
-│   └── config.ts
-├── public/fonts/              # local Geist/Geist Mono and license
-├── styles/globals.css         # approved tokens, styles, motion and breakpoints
-├── scripts/dev.mjs
-├── tests/adapters.test.ts
-├── .env.example
-├── .gitignore
-├── next.config.ts
-├── next-env.d.ts
-├── tsconfig.json
-├── package.json
-├── package-lock.json
-├── README.md
-├── INTEGRATION.md
-└── VERIFICATION.md
-```
+1. Show Discover, Atlas's passport and its historical wallet rotation evidence.
+2. On My Positions, connect Alice and select NFT **#3**.
+3. Select **Atlas Liquidity**, review enrollment, acknowledge it, submit and
+   confirm in the browser wallet. Wait for the successful receipt.
+4. Separately choose **Approve management**. Select the active Atlas manager
+   listed in the manifest (the default choice), acknowledge the authority, submit
+   and confirm this second transaction.
+5. From a terminal at the repository root:
 
-## Integration status
+   ```sh
+   python3 scripts/local_demo.py add --curator atlas --token-id 3
+   ```
 
-Read **INTEGRATION.md** before connecting the existing `data/reader.ts`. Live mode intentionally fails closed until real adapters are supplied. No production database, indexer, duplicated reader, deployment addresses, ABIs, private keys or wallet credentials are included. No public deployment was performed for this export.
+6. Refresh the app. Atlas's attributed operation count increases from **5 to 6**.
+   Activity & Evidence shows a new CURATOR addition for NFT #3. Inspect its
+   transaction hash, all 15 decoded fields and actual receipt.
+7. Optional real removal:
 
-Financial returns, PnL, APY, drawdown and monetary AUM are not computed. Recorded accrued fees are kept separate by token and are not comprehensive earnings.
+   ```sh
+   python3 scripts/local_demo.py remove --curator atlas --token-id 3
+   ```
+
+8. Show unenrollment and NFT approval removal as independent actions. Removing
+   position-specific approval leaves any broad operator approval intact. Broad
+   revocation requires a separate explicit confirmation covering all NFTs.
+
+Existing script commands `reject`, `rotate`, `exit` and `verify` remain available.
+Rotation updates the seeded main NFT's approval; an additional enrolled NFT needs
+its own new manager approval afterward. Always use the manifest's current manager.
+`--token-id` accepts only positive IDs on `add`/`remove`; it does not enroll or
+approve a position and uses its actual current enrollment version.
+
+## Tests and actual verification boundaries
+
+`npm test` runs the six original fixture tests and focused live adapter/provider
+checks. `npm run test:browser` requires an already running frontend, a clean local
+seed and Playwright Chromium (`npx playwright install chromium`). Set
+`E2E_BASE_URL` if using another frontend port. An existing compatible executable
+can be selected with `PLAYWRIGHT_CHROMIUM_EXECUTABLE`.
+
+Browser QA submits real local transactions through an **automated EIP-1193 test
+bridge to Anvil's unlocked accounts**. It does not use a real wallet extension or
+verify a human confirmation popup. The test checks the six pages, permissions,
+new Hook evidence and failure cases, then recreates the seed in `finally`. Run it
+sequentially with other blockchain tests/demo commands. Its generated receipt and
+event report is `deployments/local/l6-verification.json`, ignored by Git; those
+recorded test receipts belong to the pre-reset chain run.
+
+See [INTEGRATION.md](INTEGRATION.md) for the server/client boundary and
+[VERIFICATION.md](VERIFICATION.md) for results and remaining manual checks.
+
+## Troubleshooting
+
+- **Live data unavailable:** start Anvil, run root `local_demo.py verify`, and
+  confirm the manifest and ABI paths. Retry; fixtures are never substituted.
+- **Stale deployment:** intentionally recreate the local environment, then refresh.
+  The API reloads the manifest for every request.
+- **No owned positions:** select the actual LP account. Burned NFTs are historical
+  records and are excluded from My Positions.
+- **Approval rejected:** enroll with a verified curator first and choose a currently
+  authorized member of that curator. Enrollment alone grants no NFT permission.
+- **Transaction error:** inspect the visible wallet/revert message. A mined failure
+  never shows success. Closing a dialog does not cancel a submitted transaction.
+- **Confirmed but refresh failed:** the transaction is still confirmed. Restore
+  RPC connectivity and refresh before another action.
+
+This remains the documented hackathon scope: trusted registry verification,
+ERC20-only canonical PositionManager, no public deployment or production indexer.
+Recorded token deltas/fees are execution evidence, not profit, APY or monetary AUM.

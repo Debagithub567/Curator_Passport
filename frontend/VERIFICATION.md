@@ -1,39 +1,88 @@
-# Export verification — 3 December 2026
+# L6 verification — 3 December 2026
 
-## Executed successfully
+## Verified against real local Ethereum
 
-| Check | Result |
-| --- | --- |
-| `npm ci --no-audit --no-fund` | Exact lockfile installation succeeded |
-| `npm run typecheck` | Strict TypeScript passed; command includes Next route type generation for a fresh extraction |
-| `npm test` | 6 passed, 0 failed, 0 skipped |
-| `npm run build` | Next.js production compilation, TypeScript and route generation succeeded |
-| Route output | `/`, `/curators`, `/curators/[id]`, `/compare`, `/positions`, `/activity` |
-| Approved CSS comparison | Byte-for-byte match after excluding only old remote font import/new local font declarations |
-| Font and icon assets | Geist/Geist Mono included locally with license; original credential/illustration SVG and Lucide renderer included |
-| ZIP inspection | One `frontend/` root; no dependencies, build caches, actual environment files, Git metadata or credentials |
+- All six routes rendered in Chromium: landing, discovery, both curator profile
+  data paths, comparison, positions and activity/evidence.
+- Live baseline: 2 registered/verified curators; 14 Hook events classified as
+  7 CURATOR, 6 LP, 1 UNATTRIBUTABLE. Atlas has 5 attributed operations, Meridian 2.
+- Actual API data, exact integer serialization, all 15 Hook fields, raw signed
+  token amounts, successful canonical receipts and block metadata.
+- Profile tabs, curator search, mobile navigation at 390 px, no horizontal page
+  overflow in that check, announcement element absent and navigation top at 0 px.
+- Missing-provider error, injected test account connection, account changes,
+  wrong network and switching back to Anvil.
+- NFT #3 enrolled through UI with an actual successful receipt; separate NFT
+  approval submitted through UI. Enrollment did not grant approval.
+- Actual curator liquidity addition through canonical PositionManager on NFT #3;
+  Atlas operations increased **5 → 6**, protocol events **14 → 15**.
+- Refresh displayed the new event and actual receipt in the evidence drawer.
+- Real removal; frontend unenrollment retained NFT approval; separate approval
+  removal; a deliberately mined reverting transaction showed failure, not success.
+- Explicit checkbox confirmation for operator-wide revocation, with all-NFT scope.
+- Existing runner rejection, wallet rotation and LP exit demonstrations passed.
+  Revoked-wallet classification remains covered by the unchanged canonical tests.
+- Injected API failure displayed the error state without fixture fallback.
+- No unexpected application console errors in the completed browser flow.
+- The test restored the clean seed and verified NFT #3 available again.
 
-Environment: Node.js 24.22.3, npm 11.19.1, Next.js 16.5.0, React 19.3.1. The clean package install succeeded. The host emitted its own npm proxy/optional esbuild install-script notices; they did not prevent install, typecheck, tests or build.
+## Genuine recorded addition
 
-## Browser checks
+Transaction: `0xbd87cb6b8b15f81dc3a117f72d7d26b6cfa4afd8e9249ee2251560387f153b5a`
 
-All six page types were exercised in the local Next.js frontend, including the dynamic passport. Checked landing appearance against the approved preview, sidebar navigation, curator search, profile wallet tab, comparison replacement, illustrative wallet connection, enrollment review/confirmation/success, separate NFT approval review, rejection, activity classification filtering, all 15 decoded event fields and the internal receipt panel without fabricated hashes.
+| Hook field | Decoded value |
+|---|---|
+| Curator ID | `0x10ce9687e3a80b2dc98cbe1150052d2cef860c900fe34fa6b55593ae5e6e87d0` |
+| Position key | `0x2a3bf0d5abf2c61d6d21cffc28c9d4adba857a10acaf74fea7a21f5e3929439d` |
+| Token ID | `3` |
+| Operator | `0x976ea74026e726554db657fa54763abd0c3a0aa9` |
+| Activity type | `0` — addition |
+| Liquidity delta | `10000000000000000` |
+| Tick lower / upper | `-120` / `120` |
+| Enrollment version | `1` |
+| Pool ID | `0x35d35578dd06d3998cc1eef4b14a9546e65f3dd4cc9526ad5ea48b39af64fbe3` |
+| Token0 caller delta | `-59817377605097` raw TUSD units |
+| Token1 caller delta | `-59817377605097` raw TETH units |
+| Token0 / token1 accrued fees | `0` / `0` |
+| Attribution | `0` — CURATOR |
 
-Checked 390 px mobile landing and navigation drawer, and 768 px tablet discovery using actual page iframes to activate the responsive CSS. Desktop appearance also checked. The temporary responsive QA page is excluded from the archive. No physical-device or cross-browser test matrix was run.
+Receipt: success, block **101**, log index **1**, actual on-chain timestamp
+`2026-12-03T03:37:03Z`. Hook address:
+`0x67a2b4561bc4c2f9848257dea717798d118b0f00`.
 
-React SVG-property and missing-list-key warnings encountered during conversion were corrected. A browser extension injected a cursor attribute into the document during one development-page load and caused an extension-specific hydration warning; later application diagnostics showed no application error. Next.js smooth-scroll metadata was added without changing the approved CSS. Development UI indicators are disabled; production builds contain no development badge.
+Additional genuine transaction hashes from the same QA run:
 
-## Automated test coverage
+- Enrollment: `0x66fe763a5a3e4727d7a7b1bddb368e1893f405280880ac54507e449e217d2337`
+- Separate NFT approval: `0xce0f3167e43aa13536068e6ca86654f398c4478506e19745382c05ec16f11511`
+- Removal: `0x3d253f266b99f4c8d2ac5057c12166c7ddd4eb6d6a25c54ba0b852f41f757dde`
+- Unenrollment: `0xbe71021c5f8383c678a4418b725589e0b59f7e119c79b18ff9e07270dfc12acc`
+- Deliberate mined revert: `0x26a55a461f60c9522cce12915586200f11665f1a372cbf7eaf562ad90a029fc9`
+- Approval removal: `0x4c843d759abc405ed2ba72406c897db4ca33915a1b6034ce5d32ee409b8163d2`
 
-1. Central fixture/classification totals and curator operation counts; no fixture transaction hashes.
-2. Enrollment and NFT approval remain independent through enrollment, approval, unenrollment and approval removal.
-3. Aborted/reverted illustrative waits do not mutate positions.
-4. Fixture adapter instances and returned snapshots do not share mutable state.
-5. Unintegrated live mode fails closed for reads, wallet and writes.
-6. Exact decimal and enrollment-version arithmetic beyond JavaScript's safe integer range.
+These receipts were verified on the test chain **before seed restoration**. They
+are not claimed as receipts on the final restored baseline. The generated,
+Git-ignored `deployments/local/l6-verification.json` retains the full test event,
+receipt, hashes, before/after counts and restoration result.
 
-## Not executed by design
+## Acceptance checks
 
-No real wallet connection, signature, RPC access, Solidity test suite, L3 live integration suite, contract simulation, deployment or smart contract mutation was performed. These belong to the separate integration phase. No changes were pushed to the existing GitHub contracts repository, and this export was not publicly deployed.
+Root: TypeScript checking, 6 transformation tests, live integration suite,
+`forge fmt --check`, `forge build`, `forge build --sizes`, all **94 Solidity tests**,
+and `git diff --check`.
 
-See INTEGRATION.md for the verified existing reader API mapping, unfinished live adapter work, transaction cancellation caveats and remaining integration tests.
+Frontend: strict typecheck, all **13 tests** (6 original plus 7 new), production
+build and the explicit real-chain Chromium flow in `tests/browser.mjs`.
+The same-major targeted `ws` override leaves **zero npm audit vulnerabilities**
+in the installed frontend dependency tree.
+
+## Manual check boundary
+
+Browser automation uses a test EIP-1193 bridge to unlocked Anvil accounts. It is
+not a MetaMask/Rabby/other extension and does not verify a human confirmation
+popup, physical device, or cross-browser matrix.
+
+Before recording, open http://localhost:3001/positions with a compatible extension,
+select disposable Alice (`0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc`) on chain 31337,
+connect and confirm three owned NFTs with #3 available. Then follow the README
+recording sequence and confirm each transaction in the actual extension. This
+manual extension check remains separate from the completed automated tests.
