@@ -1,0 +1,732 @@
+"use client";
+import type { TransactionStage } from "@/lib/types";
+
+import { usePassport } from "@/lib/state/passport-provider";
+import { short, fmt } from "@/lib/formatters";
+import { Select } from "@/components/ui/select";
+import { ModalFrame } from "@/components/ui/modal-frame";
+import {
+  icon,
+  avatar,
+  modalTop,
+  notice,
+  btn,
+  copy,
+  pill,
+  field,
+} from "@/components/ui/primitives";
+export function Dialogs() {
+  const { state, dialog, curators, positions, activities, alice, cBy, pBy } =
+    usePassport();
+  if (!dialog) return null;
+  function connect() {
+    return (
+      <ModalFrame drawer={false}>
+        {
+          <>
+            {modalTop("WALLET CONNECTION")}
+            <h2>
+              Your passport to
+              <br />
+              more transparency.
+            </h2>
+            <p>
+              Connect a wallet to inspect your positions and manage curator
+              permissions.
+            </p>
+            <button className="wallet-choice" data-action="wallet-alice">
+              <span
+                className="connect-symbol"
+                style={{
+                  width: "43px",
+                  height: "43px",
+                  borderRadius: "12px",
+                  margin: "0",
+                }}
+              >
+                {icon("wallet")}
+              </span>
+              <span>
+                Alice’s wallet
+                <small>{short(alice)} · Illustrative LP account</small>
+              </span>
+              {icon("chevron")}
+            </button>
+            {notice(
+              "Design preview: this connects an illustrative account. No browser wallet is accessed, no signature is requested and no blockchain transaction is submitted.",
+            )}
+          </>
+        }
+      </ModalFrame>
+    );
+  }
+  function walletHistory(id: string, i: number) {
+    const c = cBy(id),
+      w = c.wallets[Number(i)];
+    return (
+      <ModalFrame drawer={true}>
+        {
+          <>
+            {modalTop("WALLET AUTHORIZATION HISTORY")}
+            <h2>
+              One wallet.
+              <br />A persistent identity.
+            </h2>
+            <div
+              className="row"
+              style={{
+                marginBottom: "20px",
+              }}
+            >
+              <span className="mono">{short(w.address)}</span>
+              {copy(w.address)}
+            </div>
+            {pill(
+              w.active ? "Active authorization" : "Revoked",
+              w.active ? "success" : "",
+            )}
+            <div className="evidence-fields">
+              <h3>Authorization history</h3>
+              {field("Curator identity", c.name)}
+              {field("Request", "Illustrative request recorded")}
+              {field("Accepted", fmt(w.since))}
+              {field(
+                "Revocation",
+                w.revoked ? fmt(w.revoked) : "No revocation",
+              )}
+              {field(
+                "Current association",
+                w.active ? "Authorized" : "Revoked",
+              )}
+            </div>
+            {notice(
+              "Illustrative registry history. Authorization transactions are separate from liquidity Hook events; no transaction hash is asserted here.",
+            )}
+            <div className="modal-actions">
+              {btn("Done", "close", "primary")}
+            </div>
+          </>
+        }
+      </ModalFrame>
+    );
+  }
+  function evidence(id: string, tab = "Decoded event") {
+    const a = activities.find((a) => a.id === Number(id))!;
+    const c = cBy(a.curator);
+    const fields = [
+      ["Curator ID", c?.key || "0x" + "0".repeat(64), true],
+      ["Position key", a.positionKey, true],
+      ["Token ID", a.tokenId],
+      ["Operator", a.operator, true],
+      ["Activity type", a.operation],
+      ["Liquidity delta", a.liquidityDelta],
+      ["Tick lower", a.tickLower],
+      ["Tick upper", a.tickUpper],
+      ["Enrollment version", a.enrollmentVersion],
+      ["Pool ID", a.poolId, true],
+      ["Token0 caller delta", a.delta0 + " " + a.token0Symbol],
+      ["Token1 caller delta", a.delta1 + " " + a.token1Symbol],
+      ["Token0 accrued fees", a.fees0 + " " + a.token0Symbol],
+      ["Token1 accrued fees", a.fees1 + " " + a.token1Symbol],
+      ["Attribution type", a.classification],
+    ];
+    return (
+      <ModalFrame drawer={true}>
+        {
+          <>
+            {modalTop("HOOK ACTIVITY / ILLUSTRATIVE EVIDENCE")}
+            <h2>{a.operation}</h2>
+            <div
+              className="row between"
+              style={{
+                margin: "19px 0",
+              }}
+            >
+              {pill(a.classification, a.classification)}
+              <span className="mono muted">Position #{a.tokenId}</span>
+            </div>
+            <p>Inspect the execution record and transaction context.</p>
+            <div className="tabs">
+              {["Decoded event", "Receipt"].map((t, __index) => (
+                <button
+                  className={tab === t ? "active" : ""}
+                  data-action={"evidence-tab:" + id + ":" + t}
+                  key={__index}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+            {tab === "Decoded event" ? (
+              <>
+                <div className="evidence-fields">
+                  {fields.map((f) => field(String(f[0]), f[1], Boolean(f[2])))}
+                </div>
+                <div className="panel">
+                  <h3>Caller deltas include accrued fees</h3>
+                  <p
+                    style={{
+                      marginTop: "12px",
+                    }}
+                  >
+                    Negative amounts are owed to the pool; positive amounts are
+                    credit from the pool. Principal delta equals caller delta
+                    minus accrued fees. Token amounts are separate and are not
+                    profit.
+                  </p>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="evidence-fields">
+                  {[
+                    [
+                      "Transaction hash",
+                      a.hash ?? "Not submitted (illustrative)",
+                      Boolean(a.hash),
+                    ],
+                    ["Block number", a.block],
+                    ["Log index", a.logIndex],
+                    ["Timestamp (UTC)", a.timestamp],
+                    ["Receipt status", a.receipt],
+                    ["Hook contract", a.hook, true],
+                    ["Network", "Local Ethereum · 31337"],
+                  ].map((f) => field(String(f[0]), f[1], Boolean(f[2])))}
+                </div>
+                <div className="panel">
+                  <h3>Decoded log inspection</h3>
+                  <p
+                    style={{
+                      marginTop: "12px",
+                    }}
+                  >
+                    LiquidityActivity · 15 decoded fields
+                    <br />
+                    This is an illustrative receipt for visual review. Local
+                    transactions use internal inspection; an external explorer
+                    is not configured.
+                  </p>
+                </div>
+              </>
+            )}
+            {notice(
+              "Prototype identifiers, values and receipt metadata are illustrative, not actual blockchain evidence.",
+            )}
+          </>
+        }
+      </ModalFrame>
+    );
+  }
+  function positionDetail(id: string) {
+    const p = pBy(id),
+      c = cBy(p.curator);
+    return (
+      <ModalFrame drawer={true}>
+        {
+          <>
+            {modalTop("POSITION DETAIL")}
+            <h2>{p.pair}</h2>
+            <div
+              className="row between"
+              style={{
+                margin: "20px 0",
+              }}
+            >
+              <span className="mono">NFT #{p.id}</span>
+              {pill(
+                p.curator ? "Enrolled" : "Available",
+                p.curator ? "success" : "",
+              )}
+            </div>
+            <div className="evidence-fields">
+              <h3>Ownership & pool</h3>
+              {field("Current owner", p.owner, true)}
+              {field("Pool ID", p.pool, true)}
+              {field("Fee tier", p.fee)}
+              {field("Ticks", p.ticks.join(" to "))}
+              {field("Lifecycle", p.lifecycle)}
+              <h3>Enrollment & permission</h3>
+              {field("Curator", c?.name || "None")}
+              {field(
+                "Enrollment version",
+                p.version ? "v" + p.version : "Not enrolled",
+              )}
+              {field(
+                "Validity",
+                p.curator ? "Valid owner enrollment" : "Not enrolled",
+              )}
+              {field(
+                "NFT approval",
+                p.approved
+                  ? "Approved to " +
+                      short(p.approvalWallet || c?.wallets[0].address)
+                  : "Not granted",
+              )}
+            </div>
+            {state.connected ? (
+              <div className="drawer-position-actions">
+                {!p.curator
+                  ? btn("Enroll position", "enroll:" + id, "primary small")
+                  : btn("Unenroll position", "unenroll:" + id, "danger small")}
+                {p.approved
+                  ? btn("Remove NFT approval", "revoke:" + id, "danger small")
+                  : p.curator
+                    ? btn(
+                        "Review NFT approval",
+                        "approve:" + id,
+                        "primary small",
+                      )
+                    : ""}
+              </div>
+            ) : (
+              notice(
+                "Connect a wallet on My Positions to manage owned positions.",
+              )
+            )}
+            <div className="evidence-fields">
+              <h3>Recorded activity</h3>
+              {activities
+                .filter((a) => a.tokenId === id)
+                .slice(0, 4)
+                .map((a, __index) => (
+                  <div className="permission-row" key={__index}>
+                    <span>
+                      {a.operation}
+                      <br />
+                      <small className="muted">{fmt(a.timestamp)}</small>
+                    </span>
+                    <button
+                      className="table-btn"
+                      data-action={"evidence:" + a.id}
+                    >
+                      Evidence {icon("chevron")}
+                    </button>
+                  </div>
+                ))}
+            </div>
+            {notice(
+              "Enrollment and NFT approval are independent. Unenrollment does not revoke NFT approval. LP exits remain possible.",
+            )}
+          </>
+        }
+      </ModalFrame>
+    );
+  }
+  function enroll(id: string, step = 1) {
+    if (!state.connected) {
+      return connect();
+    }
+    const p = pBy(id);
+    return (
+      <ModalFrame drawer={false}>
+        {
+          <>
+            {modalTop(
+              "ENROLL POSITION / " + (step === 1 ? "SELECT CURATOR" : "REVIEW"),
+            )}
+            <div className="step-dots">
+              <span className="current"></span>
+              <span className={step === 2 ? "current" : ""}></span>
+            </div>
+            <h2>
+              {step === 1 ? "Choose a curator." : "Review your enrollment."}
+            </h2>
+            <p>
+              {step === 1
+                ? "Associate this owned position with a registry-verified curator."
+                : "Create attribution context for this position. You retain ownership of your NFT."}
+            </p>
+            <div className="review-box">
+              <div className="row between">
+                <span className="muted">Position</span>
+                <span>
+                  {p.pair} · #{id}
+                </span>
+              </div>
+              <div className="row between">
+                <span className="muted">Owner</span>
+                <span>You · {short(alice)}</span>
+              </div>
+              {step === 1 ? (
+                <>
+                  <label
+                    className="muted"
+                    style={{
+                      display: "block",
+                      fontSize: "12px",
+                      marginTop: "13px",
+                    }}
+                  >
+                    Registry-verified curator
+                  </label>
+                  <Select id="enroll-curator">
+                    {curators
+                      .filter((c) => c.verified)
+                      .map((c, __index) => (
+                        <option
+                          value={c.id}
+                          selected={
+                            !!(state.preferredCurator === c.id
+                              ? "selected"
+                              : "")
+                          }
+                          key={__index}
+                        >
+                          {c.name}
+                        </option>
+                      ))}
+                  </Select>
+                </>
+              ) : (
+                <>
+                  <div className="row between">
+                    <span className="muted">Curator</span>
+                    <span>{cBy(state.enrollCurator).name}</span>
+                  </div>
+                  <div className="row between">
+                    <span className="muted">New version</span>
+                    <span>v{(BigInt(p.version) + 1n).toString()}</span>
+                  </div>
+                </>
+              )}
+            </div>
+            {notice(
+              "Enrollment does not transfer NFT ownership or automatically grant management permission. NFT approval requires a separate transaction.",
+            )}
+            {step === 2 ? (
+              <label className="checkline">
+                <input id="enroll-check" type="checkbox" />I understand that
+                this enrollment establishes attribution context only.
+              </label>
+            ) : (
+              ""
+            )}
+            <div className="modal-actions">
+              {btn("Cancel", "close", "ghost")}
+              {btn(
+                step === 1 ? "Review enrollment" : "Confirm enrollment",
+                step === 1 ? "enroll-review:" + id : "enroll-confirm:" + id,
+                "primary",
+              )}
+            </div>
+          </>
+        }
+      </ModalFrame>
+    );
+  }
+  function approval(id: string) {
+    const p = pBy(id);
+    if (!state.connected) {
+      return connect();
+    }
+    const c = cBy(p.curator);
+    return (
+      <ModalFrame drawer={false}>
+        {
+          <>
+            {modalTop("SEPARATE NFT MANAGEMENT PERMISSION")}
+            <h2>Approve management.</h2>
+            <p>
+              An NFT approval allows the selected curator wallet to exercise
+              PositionManager permissions for this NFT, including liquidity
+              changes and potential transfer. Grant it only to a wallet you
+              intend to authorize.
+            </p>
+            <div className="review-box">
+              <div className="row between">
+                <span className="muted">Position</span>
+                <span>
+                  #{id} · {p.pair}
+                </span>
+              </div>
+              <div className="row between">
+                <span className="muted">Curator</span>
+                <span>{c.name}</span>
+              </div>
+              <label
+                style={{
+                  display: "block",
+                  fontSize: "12px",
+                  margin: "14px 0 7px",
+                }}
+                className="muted"
+              >
+                Active management wallet
+              </label>
+              <Select id="approval-wallet">
+                {c.wallets
+                  .filter((w) => w.active)
+                  .map((w, __index) => (
+                    <option value={w.address} key={__index}>
+                      {short(w.address)}
+                    </option>
+                  ))}
+              </Select>
+            </div>
+            {notice(
+              "This is independent of Passport enrollment. Revoking Passport authorization or unenrolling does not automatically revoke NFT approval.",
+            )}
+            <label className="checkline">
+              <input id="approval-check" type="checkbox" />I understand the
+              management authority granted to this wallet.
+            </label>
+            <div className="modal-actions">
+              {btn("Cancel", "close", "ghost")}
+              {btn("Confirm NFT approval", "approve-confirm:" + id, "primary")}
+            </div>
+          </>
+        }
+      </ModalFrame>
+    );
+  }
+  function destructive(id: string, action: string) {
+    const p = pBy(id);
+    return (
+      <ModalFrame drawer={false}>
+        {
+          <>
+            {modalTop("REVIEW PERMISSION CHANGE")}
+            <h2>
+              {action === "unenroll"
+                ? "Unenroll this position?"
+                : "Remove NFT approval?"}
+            </h2>
+            <p>
+              {action === "unenroll"
+                ? "This removes the current Passport enrollment. It does not remove the NFT management approval."
+                : "This removes the applicable NFT management approval. It does not unenroll the position from its curator."}
+            </p>
+            <div className="review-box">
+              <div className="row between">
+                <span className="muted">Position</span>
+                <span>
+                  {p.pair} · #{id}
+                </span>
+              </div>
+              <div className="row between">
+                <span className="muted">Curator</span>
+                <span>{cBy(p.curator)?.name || "Not enrolled"}</span>
+              </div>
+              <div className="row between">
+                <span className="muted">
+                  {action === "unenroll"
+                    ? "NFT approval after action"
+                    : "Enrollment after action"}
+                </span>
+                <span>
+                  {action === "unenroll"
+                    ? p.approved
+                      ? "Remains approved"
+                      : "Not granted"
+                    : p.curator
+                      ? "Remains enrolled"
+                      : "Not enrolled"}
+                </span>
+              </div>
+            </div>
+            <div className="modal-actions">
+              {btn("Cancel", "close", "ghost")}
+              {btn(
+                action === "unenroll"
+                  ? "Confirm unenrollment"
+                  : "Remove approval",
+                "destructive-confirm:" + id + ":" + action,
+                "danger",
+              )}
+            </div>
+          </>
+        }
+      </ModalFrame>
+    );
+  }
+  function showTx(stage: TransactionStage) {
+    const conf = {
+      await: [
+        "Confirm in your wallet",
+        "The illustrative wallet is ready for confirmation.",
+      ],
+      pending: [
+        "Transaction pending",
+        "Waiting for the illustrative transaction to confirm.",
+      ],
+      success: [
+        "Action confirmed",
+        "The illustrative position state has been refreshed.",
+      ],
+      rejected: [
+        "Request rejected",
+        "You declined the illustrative wallet request. No state was changed.",
+      ],
+      reverted: [
+        "Transaction reverted",
+        "The illustrative transaction failed. Changes were rolled back.",
+      ],
+    }[stage];
+    return (
+      <ModalFrame drawer={false}>
+        {
+          <>
+            {modalTop("ILLUSTRATIVE TRANSACTION")}
+            <div className="tx-status">
+              <div className="tx-icon">
+                {stage === "pending" ? (
+                  <span className="spinner"></span>
+                ) : (
+                  icon(
+                    stage === "success"
+                      ? "check"
+                      : stage === "await"
+                        ? "wallet"
+                        : "info",
+                  )
+                )}
+              </div>
+              <h2
+                style={{
+                  fontSize: "27px",
+                }}
+              >
+                {conf[0]}
+              </h2>
+              <p
+                style={{
+                  fontSize: "13px",
+                  lineHeight: "1.8",
+                }}
+              >
+                {conf[1]}
+              </p>
+              <div className="progress-list">
+                <div className="row done">
+                  {icon("check")} {state.txLabel}
+                </div>
+                <div className={"row " + (stage !== "await" ? "done" : "")}>
+                  {icon(stage === "await" ? "wallet" : "check")} Wallet
+                  confirmation
+                </div>
+                <div className={"row " + (stage === "success" ? "done" : "")}>
+                  {icon(stage === "success" ? "check" : "activity")} Update
+                  position state
+                </div>
+              </div>
+            </div>
+            {notice(
+              "Preview only. No signature or blockchain transaction is submitted.",
+            )}
+            <div className="modal-actions">
+              {stage === "await" ? (
+                <>
+                  {btn("Reject", "tx-reject", "ghost")}
+                  {btn("Confirm in preview", "tx-pending", "primary")}
+                </>
+              ) : stage === "pending" ? (
+                btn("Preview revert", "tx-revert", "ghost small")
+              ) : (
+                btn("Done", "tx-done", "primary")
+              )}
+            </div>
+          </>
+        }
+      </ModalFrame>
+    );
+  }
+  function selectEnrollment() {
+    return (
+      <ModalFrame drawer={false}>
+        {
+          <>
+            {modalTop("CHOOSE A CURATOR")}
+            <h2>Start with an identity.</h2>
+            <p>
+              Choose a curator, then select an owned position on My Positions.
+            </p>
+            {curators.map((c, __index) => (
+              <button
+                className="wallet-choice"
+                data-action={"prefer:" + c.id}
+                key={__index}
+              >
+                {avatar(c)}
+                <span>
+                  {c.name}
+                  <small>Registry verified</small>
+                </span>
+                {icon("chevron")}
+              </button>
+            ))}
+          </>
+        }
+      </ModalFrame>
+    );
+  }
+  function account() {
+    return (
+      <ModalFrame drawer={false}>
+        {
+          <>
+            {modalTop("CONNECTED WALLET")}
+            <h2>Alice’s wallet</h2>
+            <div className="row">
+              <span className="mono">{short(alice)}</span>
+              {copy(alice)}
+            </div>
+            <p
+              style={{
+                marginTop: "20px",
+              }}
+            >
+              Illustrative LP account · Local Ethereum · 31337
+            </p>
+            {notice(
+              "Prototype wallet state only. Your actual wallet has not been connected.",
+            )}
+            <div className="modal-actions">
+              {btn("Disconnect", "disconnect", "ghost")}
+              {btn("View positions", "go-positions", "primary")}
+            </div>
+          </>
+        }
+      </ModalFrame>
+    );
+  }
+  switch (dialog.kind) {
+    case "connect":
+      return connect();
+    case "walletHistory":
+      return walletHistory(dialog.id!, dialog.index ?? 0);
+    case "evidence":
+      return evidence(dialog.id!, dialog.tab);
+    case "positionDetail":
+      return positionDetail(dialog.id!);
+    case "enroll":
+      return enroll(dialog.id!, dialog.step);
+    case "approval":
+      return approval(dialog.id!);
+    case "destructive":
+      return destructive(dialog.id!, dialog.action!);
+    case "showTx":
+      return showTx(dialog.stage ?? "await");
+    case "selectEnrollment":
+      return selectEnrollment();
+    case "account":
+      return account();
+    case "network":
+      return (
+        <ModalFrame>
+          {modalTop("SUPPORTED NETWORK")}
+          <h2>{state.network}</h2>
+          <p>
+            The engineering baseline uses Anvil, chain ID{" "}
+            {process.env.NEXT_PUBLIC_CHAIN_ID ?? "31337"}. No live RPC is
+            connected in fixture mode.
+          </p>
+          <div className="review-box">
+            {field("Network", state.network)}
+            {field("Chain ID", process.env.NEXT_PUBLIC_CHAIN_ID ?? "31337")}
+            {field("Explorer", "Internal receipt inspection")}
+          </div>
+          <div className="modal-actions">{btn("Done", "close", "primary")}</div>
+        </ModalFrame>
+      );
+  }
+}
