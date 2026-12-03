@@ -71,12 +71,14 @@ class RecoveryTests(unittest.TestCase):
         self.args = s.parser().parse_args(['deploy', '--accounts', str(self.account_file), '--broadcast', '--confirmations', '1'])
         with patch.dict(s.os.environ, {'SEPOLIA_RPC_URL': 'http://127.0.0.1:1'}): self.r = s.Runner(self.args)
         self.sent = []; self.receipts = {}; self.fail_response = False; self.mined = True
+        self.original_cast = s.cast
         self.r.rpc = self.rpc
         self.r.signer = lambda role: []
         self.hash = s.keccak('0xcafe')
         self.cast_patch = patch.object(s, 'cast', return_value='0xcafe'); self.cast_patch.start(); self.addCleanup(self.cast_patch.stop)
 
     def rpc(self, method, params=None):
+        if method == 'eth_getCode': return '0x'
         if method == 'eth_estimateGas': return hex(100000)
         if method == 'eth_getBalance': return hex(10**20)
         if method == 'eth_getTransactionCount': return '0x0'
@@ -121,6 +123,19 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(self.sent, [])
         self.args.max_tx_wei = 10**16; self.args.max_total_wei = 1
         with self.assertRaisesRegex(RuntimeError, 'Cumulative'): self.transact()
+        self.assertEqual(self.sent, [])
+
+    def test_plan_mines_final_hook_and_estimates_without_signing(self):
+        original = Path(__file__).resolve().parents[2]
+        (self.root / 'out').symlink_to(original / 'out')
+        with patch.object(s, 'cast', self.original_cast):
+            plan = self.r.plan()
+        self.assertTrue(plan['estimatesComplete'])
+        self.assertEqual([tx['nonce'] for tx in plan['transactions']], [0, 1, 2, 3])
+        hook = plan['transactions'][3]
+        self.assertEqual(int(hook['address'], 16) & 0x3fff, 0x0f00)
+        self.assertEqual(hook['constructorArgs'][1], plan['transactions'][0]['address'])
+        self.assertTrue(all('data' not in tx for tx in plan['transactions']))
         self.assertEqual(self.sent, [])
 
     def test_failed_receipt_stops_without_duplicate(self):

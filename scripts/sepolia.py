@@ -283,13 +283,72 @@ class Runner:
 
     def deploy_contract(self, key, artifact_name, signature, *args):
         code = self.artifact(artifact_name)['bytecode']['object'] + encode(signature, *args)[2:]
+        planned = next((tx for tx in self.state.get('deploymentPlan', {}).get('transactions', []) if tx['label'] == 'deploy:' + key), None)
+        if planned:
+            require(keccak(code) == planned['initCodeHash'], 'Deployment differs from reviewed plan')
         receipt = self.transact('deploy:' + key, 'deployer', None, lambda: code, [keccak(code)])
+        if planned:
+            require(receipt['contractAddress'].lower() == planned['address'], 'Created contract address differs from reviewed plan')
         self.state['contracts'][key] = receipt['contractAddress'].lower(); self.save()
         self.verify_runtime(key, artifact_name)
         return receipt['contractAddress'].lower()
 
+    def plan(self):
+        """Prepare final constructor arguments/addresses before ANY public deployment."""
+        require(not self.checkpoints, 'Deployment already started; resume checkpoints instead of generating a new plan')
+        account = self.roles['deployer']
+        nonce = int(self.rpc('eth_getTransactionCount', [account, 'latest']), 16)
+        require(int(self.rpc('eth_getTransactionCount', [account, 'pending']), 16) == nonce, 'Deployer has pending transactions')
+        transactions = []
+        for offset, key, artifact, sig, args in [
+            (0, 'passport', 'passport', 'f(address)', [account]),
+            (1, 'demoDollar', 'testToken', 'f(string,string,uint8)', ['Curator Passport DEMO Dollar', 'CPDUSD', 18]),
+            (2, 'demoEther', 'testToken', 'f(string,string,uint8)', ['Curator Passport DEMO Ether', 'CPDETH', 18]),
+        ]:
+            predicted = re.search(r'0x[0-9a-fA-F]{40}', cast('compute-address', account, '--nonce', nonce + offset)).group().lower()
+            require(self.rpc('eth_getCode', [predicted, 'latest']) == '0x', 'Planned CREATE address occupied')
+            code = self.artifact(artifact)['bytecode']['object'] + encode(sig, *args)[2:]
+            transactions.append({'label':'deploy:' + key, 'nonce':nonce + offset, 'address':predicted,
+                                 'constructorArgs':args, 'initCodeHash':keccak(code), 'data':code})
+        passport = transactions[0]['address']
+        args = [INFRA['poolManager'], passport, INFRA['positionManager']]
+        code = self.artifact('hook')['bytecode']['object'] + encode('f(address,address,address)', *args)[2:]
+        mined = cast('create2', '--ends-with', '0f00', '--deployer', INFRA['factory'], '--init-code-hash', keccak(code), '--no-random', '--threads', '1')
+        match = re.search(r'(0x[0-9a-fA-F]{40})\s+(0x[0-9a-fA-F]{64})', mined)
+        require(match, 'Could not parse planned Hook salt')
+        predicted, salt = match.group(1).lower(), match.group(2)
+        require(int(predicted, 16) & 0x3fff == 0x0f00 and self.rpc('eth_getCode', [predicted, 'latest']) == '0x', 'Planned Hook address invalid/occupied')
+        transactions.append({'label':'deploy:hook', 'nonce':nonce + 3, 'address':predicted,
+                             'constructorArgs':args, 'initCodeHash':keccak(code), 'data':salt + code[2:], 'to':INFRA['factory']})
+        for tx in transactions:
+            if self.loopback or self.args.allow_rpc_bytecode:
+                request = {'from':account, 'data':tx['data'], 'value':'0x0', 'gasPrice':hex(self.args.gas_price_wei)}
+                if tx.get('to'): request['to'] = tx['to']
+                gas = int(self.rpc('eth_estimateGas', [request]), 16)
+                reserved = ((gas * 120 + 99) // 100) * self.args.gas_price_wei
+                require(reserved <= self.args.max_tx_wei and (gas * 120 + 99) // 100 <= self.args.max_gas, 'Planned deployment exceeds per-transaction ceiling')
+                tx.update(estimatedGas=gas, reservedWei=str(reserved))
+            del tx['data']
+        total = sum(int(tx.get('reservedWei', '0')) for tx in transactions)
+        balance = int(self.rpc('eth_getBalance', [account, 'latest']), 16)
+        if total:
+            require(total <= self.args.max_total_wei and total <= balance, 'Plan exceeds cumulative ceiling or deployer balance')
+        plan = {'chainId':CHAIN, 'deployer':account, 'startNonce':nonce, 'gasPriceWei':str(self.args.gas_price_wei),
+                'maxTotalWei':str(self.args.max_total_wei), 'balanceWei':str(balance),
+                'estimatesComplete':all('estimatedGas' in tx for tx in transactions), 'transactions':transactions}
+        self.state['deploymentPlan'] = plan
+        self.state['hookDeployment'] = {'factory':INFRA['factory'], 'salt':salt, 'address':predicted, 'initCodeHash':keccak(code), 'permissionMask':'0x0f00'}
+        self.save(); print(json.dumps(plan, indent=2))
+        return plan
+
     def deploy(self):
         require(self.args.broadcast, 'Deployment requires later approval and --broadcast')
+        if not self.checkpoints:
+            require(self.state.get('deploymentPlan'), 'Run plan and review final constructors, nonce and Hook salt before deploying')
+            require(self.state['deploymentPlan']['estimatesComplete'], 'Review a plan with actual estimates before broadcasting (external estimation requires approval)')
+            require(self.state['deploymentPlan']['gasPriceWei'] == str(self.args.gas_price_wei) and
+                    self.state['deploymentPlan']['maxTotalWei'] == str(self.args.max_total_wei), 'Fee/spending settings differ from reviewed plan; regenerate the plan')
+            require(int(self.rpc('eth_getTransactionCount', [self.roles['deployer'], 'latest']), 16) == self.state['deploymentPlan']['startNonce'], 'Deployer nonce changed since reviewed plan')
         # Freeze exact deployable artifacts for safe restarts after partial deployment.
         hashes = {k: hashlib.sha256((ROOT / p).read_bytes()).hexdigest() for k, p in ARTIFACTS.items()}
         require(not self.state.get('artifactHashes') or self.state['artifactHashes'] == hashes, 'Compiled artifacts changed since deployment started')
@@ -545,7 +604,7 @@ def extract_mint_id(receipt, pm, owner):
 
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('command', choices=['preflight', 'deploy', 'initialize', 'add', 'remove', 'exit', 'export'])
+    p.add_argument('command', choices=['preflight', 'plan', 'deploy', 'initialize', 'add', 'remove', 'exit', 'export'])
     p.add_argument('--accounts', required=True, help='Public role/curator JSON, see deployments/sepolia/accounts.example.json')
     p.add_argument('--broadcast', action='store_true', help='Only after explicit L8.2B approval')
     p.add_argument('--allow-rpc-bytecode', action='store_true', help='Explicit approval to send calldata/initcode to external RPC estimation')
