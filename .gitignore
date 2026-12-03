@@ -21,3 +21,7 @@ docs/
 
 # macOS metadata
 .DS_Store
+
+# Recreated local chain manifests, exact ABI exports and RPC evidence
+/deployments/local/
+__pycache__/
