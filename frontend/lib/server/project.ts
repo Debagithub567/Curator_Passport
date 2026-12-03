@@ -69,9 +69,9 @@ export function projectSnapshot(s: Snapshot, c: DeploymentConfiguration): ViewSn
       })),
     };
   });
-  return { curators, positions, activities: activity, summary: s.summary, alice: zeroAddress, source: 'live',
+  return { deploymentContracts: c.contracts, curators, positions, activities: activity, summary: s.summary, alice: zeroAddress, source: 'live',
     faqs: [
-      ['What does registry verification mean?', 'A trusted local verifier set an on-chain flag. Display names are presentation metadata, not real-world identity verification.'],
+      ['What does registry verification mean?', 'A trusted registry verifier set an on-chain flag. Display names are presentation metadata, not real-world identity verification.'],
       ['Does enrollment grant management permission?', 'No. NFT approval is a separate transaction. Unenrollment and approval removal are independent.'],
       ['Are recorded fees profit?', 'No. Execution deltas include accrued fees. Fee-only collections are absent; APY, PnL and monetary AUM are unavailable.'],
       ['Can the LP exit after curator revocation?', 'Yes. Passport authorization does not block the owner’s liquidity exit. Revocation does not remove NFT approval.'],

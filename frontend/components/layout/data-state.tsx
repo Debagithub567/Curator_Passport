@@ -1,21 +1,22 @@
 "use client";
 
+import { networkConfig } from "@/lib/config";
 import { usePassport } from "@/lib/state/passport-provider";
 import { btn, heading, icon, notice } from "@/components/ui/primitives";
 const states: Record<string, [string, string, string]> = {
   wrong: [
-    "Switch to local Ethereum",
-    "This deployment uses Anvil, chain ID 31337. Select the supported network to continue.",
-    "Use local Ethereum",
+    `Switch to ${networkConfig.name}`,
+    `This deployment uses ${networkConfig.name}, chain ID ${networkConfig.chainId}. Select the supported network to continue.`,
+    `Use ${networkConfig.name}`,
   ],
   rpc: [
     "Unable to reach the network",
-    "The local Ethereum RPC is unavailable. Start Anvil and confirm the configured RPC URL before retrying.",
+    "The configured Ethereum RPC is unavailable. Confirm the connection before retrying.",
     "Retry connection",
   ],
   manifest: [
     "Deployment not configured",
-    "The local deployment manifest is missing. Connect the generated manifest and ABI artifacts during integration.",
+    "The selected deployment manifest is missing. Configure the manifest and ABI artifacts on the server.",
     "Check again",
   ],
   empty: [
@@ -76,7 +77,7 @@ export function DataState() {
         {btn(conf[2], "reset-state", "primary")}
       </div>
       {notice(
-        "This application reads the configured local Ethereum deployment. No fixture fallback is used.",
+        "This application reads the configured Ethereum deployment. No fixture fallback is used.",
       )}
     </>
   );

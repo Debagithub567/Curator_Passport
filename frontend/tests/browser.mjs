@@ -14,7 +14,7 @@ const execute = promisify(execFile);
 const url = process.env.E2E_BASE_URL ?? 'http://localhost:3001';
 const rpcUrl = process.env.CURATOR_RPC_URL ?? 'http://127.0.0.1:8545';
 if (!['localhost','127.0.0.1'].includes(new URL(rpcUrl).hostname)) throw new Error('Browser QA requires a disposable loopback Anvil');
-const manifest = JSON.parse(await readFile(root+'/deployments/local/manifest.json','utf8'));
+const manifest = JSON.parse(await readFile(process.env.CURATOR_MANIFEST_PATH ?? root+'/deployments/local/manifest.json','utf8'));
 const rpc = async (method, params=[]) => {
   const r=await (await fetch(rpcUrl,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json();
   if(r.error)throw Object.assign(new Error(r.error.message),{code:r.error.code});return r.result;
@@ -29,7 +29,7 @@ const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console'
 const api=async()=>{const r=await page.request.get(url+'/api/passport');assert.equal(r.status(),200);return r.json()};
 const result={testProvider:true,extensionsVerified:false,transactions:{},checks:[]};
 let restore=false;
-const run=async(...args)=>execute('python3',['scripts/local_demo.py',...args,'--rpc-url',rpcUrl],{cwd:root});
+const run=async(...args)=>execute('python3',[process.env.CURATOR_DEMO_SCRIPT ?? 'scripts/local_demo.py',...args,'--rpc-url',rpcUrl],{cwd:root});
 const close=()=>page.locator('[data-action="close"]').click();
 const submit=async(expected='Action confirmed')=>{
  await page.locator('[data-action="tx-pending"]').click();
@@ -56,8 +56,9 @@ try{
  await page.goto(url+'/');await page.locator('h1').waitFor();assert.equal(await page.locator('.announcement').count(),0);assert.equal(await page.locator('.nav-line').evaluate(e=>e.getBoundingClientRect().top),0);
  await page.setViewportSize({width:1440,height:1000});
  // No injected wallet: actual missing-wallet feedback, without fixture connection.
- await page.goto(url+'/positions');await page.locator('[data-action="connect"]').first().click();await page.locator('[data-action="wallet-alice"]').click();
- await page.getByRole('status').filter({hasText:'No browser wallet found'}).waitFor();await close();
+ await page.goto(url+'/positions');await page.locator('[data-action="connect"]').first().click();
+ await page.getByRole('status').filter({hasText:'No compatible Ethereum wallet detected'}).waitFor();
+ assert.equal(await page.locator('.wallet-choice').count(),0);await close();
  // Test-only bridge: reads real account state and submits real unlocked Anvil transactions.
  await page.exposeBinding('__anvilRequest',async(_source,request)=>rpc(request.method,request.params??[]));
  await page.addInitScript(({address,other})=>{
@@ -130,6 +131,6 @@ try{
  assert.deepEqual(unexpected,[]);console.log('All browser transaction checks passed',JSON.stringify(result.transactions));
 } finally {
  if(restore){await run('recreate');const clean=await api();assert.equal(clean.snapshot.activities.length,14);assert.equal(clean.snapshot.positions.find(p=>p.id==='3').curator,null);result.restoredBlock=clean.snapshot.summary.asOfBlock;}
- await writeFile(root+'/deployments/local/l6-verification.json',JSON.stringify(result,null,2)+'\n');
+ await writeFile(process.env.E2E_REPORT_PATH ?? root+'/deployments/local/l6-verification.json',JSON.stringify(result,null,2)+'\n');
  await browser.close();
 }

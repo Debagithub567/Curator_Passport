@@ -21,6 +21,7 @@ export function createLiveAdapters(): AdapterBundle {
   let config: LiveConfiguration | undefined;
   const load = async () => {
     const data = await fetchLive<{ snapshot: ViewSnapshot; config: LiveConfiguration }>();
+    if (data.config.chainId !== networkConfig.chainId) throw new Error('Server and browser network configuration do not match.');
     snapshot = data.snapshot; config = data.config;
     return snapshot;
   };

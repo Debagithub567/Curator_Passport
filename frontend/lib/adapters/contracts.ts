@@ -9,6 +9,7 @@ import type {
   Submission,
 } from "@/lib/types";
 import type * as L3 from "@/lib/types/l3-contract";
+import type { WalletOption } from './wallet';
 /** Structural port verified against the actual existing PassportDataLayer; no implementation. */
 export interface PassportReaderPort {
   getProtocolSummary(): Promise<L3.ProtocolActivitySummary>;
@@ -50,7 +51,9 @@ export interface WalletSession {
 }
 /** Implement with Wagmi connect/disconnect/switchChain; no connector or signing call here. */
 export interface WalletAdapter {
-  connect(): Promise<WalletSession>;
+  connect(providerId?: string): Promise<WalletSession>;
+  discover?(): WalletOption[];
+  subscribeProviders?(fn: (providers: WalletOption[]) => void): () => void;
   disconnect(): Promise<void>;
   switchChain(chainId: number): Promise<void>;
   subscribe?(fn: (session: WalletSession | null) => void): () => void;

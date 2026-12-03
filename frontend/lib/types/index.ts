@@ -92,6 +92,7 @@ export interface ProtocolSummary {
   classifications: Record<Attribution, number>;
 }
 export interface ViewSnapshot {
+  deploymentContracts?: Record<string, Address>;
   curators: CuratorView[];
   positions: PositionView[];
   activities: ActivityView[];

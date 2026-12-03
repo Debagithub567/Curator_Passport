@@ -25,6 +25,7 @@ import { dataMode, networkConfig } from "@/lib/config";
 import { Dialogs } from "@/components/ui/dialogs";
 import { DataState } from "@/components/layout/data-state";
 import { Info } from "lucide-react";
+import type { WalletOption } from '../adapters/wallet';
 const emptySnapshot: ViewSnapshot = {
   curators: [],
   positions: [],
@@ -81,6 +82,7 @@ function useController(adapters: AdapterBundle) {
     [toast, setToast] = useState("");
   const [txBusy, setTxBusy] = useState(false), [txHash, setTxHash] = useState<Hash | null>(null), [txError, setTxError] = useState("");
   const [receiptEvidence, setReceiptEvidence] = useState<JsonValue<TransactionEvidence> | null>(null);
+  const [walletOptions, setWalletOptions] = useState<WalletOption[]>([]);
   const transactionBusy = useRef(false);
   const request = useRef<PermissionRequest | null>(null),
     cancel = useRef<AbortController | null>(null),
@@ -130,6 +132,7 @@ function useController(adapters: AdapterBundle) {
       scenario: session && session.chainId !== networkConfig.chainId ? "wrong" : "normal" }));
     void reload().catch(e => setError(e instanceof Error ? e.message : "Refresh failed"));
   }), [adapters]);
+  useEffect(() => adapters.wallet.subscribeProviders?.(setWalletOptions), [adapters]);
   useEffect(() => {
     const timer = setInterval(() => { if (!document.hidden && !transactionBusy.current) void reload().catch(e => setError(e instanceof Error ? e.message : "RPC unavailable")); }, 15000);
     return () => clearInterval(timer);
@@ -201,8 +204,12 @@ function useController(adapters: AdapterBundle) {
         case "connect":
           setDialog({ kind: "connect" });
           break;
+        case "wallet-refresh":
+          adapters.wallet.discover?.();
+          break;
+        case "wallet-connect":
         case "wallet-alice": {
-          const session = await adapters.wallet.connect();
+          const session = await adapters.wallet.connect(type === 'wallet-connect' ? id : undefined);
           patch({ connected: true, address: session.address, walletChainId: session.chainId,
             scenario: session.chainId === networkConfig.chainId ? "normal" : "wrong", network: session.chainId === networkConfig.chainId ? networkConfig.name : "Incorrect network" });
           closeDialog();
@@ -446,7 +453,7 @@ function useController(adapters: AdapterBundle) {
     alice: state.address ?? snapshot.alice,
     state,
     dialog,
-    txBusy, txHash, txError, receiptEvidence,
+    txBusy, txHash, txError, receiptEvidence, walletOptions,
     toast,
     ready,
     error,

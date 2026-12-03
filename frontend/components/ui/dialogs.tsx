@@ -1,4 +1,5 @@
 "use client";
+import { networkConfig, explorerLink } from "@/lib/config";
 import type { TransactionStage } from "@/lib/types";
 
 import { usePassport } from "@/lib/state/passport-provider";
@@ -16,7 +17,7 @@ import {
   field,
 } from "@/components/ui/primitives";
 export function Dialogs() {
-  const { state, dialog, curators, positions, activities, alice, cBy, pBy, txBusy, txHash, txError, receiptEvidence } =
+  const { state, dialog, curators, positions, activities, alice, cBy, pBy, txBusy, txHash, txError, receiptEvidence, walletOptions, deploymentContracts } =
     usePassport();
   if (!dialog) return null;
   function connect() {
@@ -34,26 +35,17 @@ export function Dialogs() {
               Connect a wallet to inspect your positions and manage curator
               permissions.
             </p>
-            <button className="wallet-choice" data-action="wallet-alice">
-              <span
-                className="connect-symbol"
-                style={{
-                  width: "43px",
-                  height: "43px",
-                  borderRadius: "12px",
-                  margin: "0",
-                }}
-              >
-                {icon("wallet")}
+            {walletOptions.map(wallet => <button key={wallet.id} className="wallet-choice"
+              data-action={wallet.id === 'injected' ? 'wallet-alice' : `wallet-connect:${wallet.id}`}>
+              <span className="connect-symbol" style={{width:43,height:43,borderRadius:12,margin:0}}>
+                {wallet.icon ? <img src={wallet.icon} alt="" width={28} height={28} referrerPolicy="no-referrer" /> : icon('wallet')}
               </span>
-              <span>
-                Browser wallet
-                <small>Injected Ethereum provider</small>
-              </span>
-              {icon("chevron")}
-            </button>
+              <span>{wallet.name}<small>Detected Ethereum provider</small></span>{icon('chevron')}
+            </button>)}
+            {!walletOptions.length && <p role="status">No compatible Ethereum wallet detected. Install or unlock your wallet, then check again.</p>}
+            {btn('Check for wallets', 'wallet-refresh', 'ghost')}
             {notice(
-              "Connect your local test account using your browser wallet. Connection alone requests no transaction. Use Anvil chain 31337.",
+              `Connect a disposable test account on ${networkConfig.name} (chain ${networkConfig.chainId}). Connection alone requests no transaction.`,
             )}
           </>
         }
@@ -193,9 +185,11 @@ export function Dialogs() {
                     ["Receipt block hash", receiptEvidence?.blockHash ?? "Unavailable", true],
                     ["Gas used", receiptEvidence?.gasUsed ?? "Unavailable"],
                     ["Hook contract", a.hook, true],
-                    ["Network", "Local Ethereum · 31337"],
+                    ["Network", `${networkConfig.name} · ${networkConfig.chainId}`],
                   ].map((f) => field(String(f[0]), f[1], Boolean(f[2])))}
                 </div>
+                {a.hash && explorerLink('tx', a.hash) && <p><a href={explorerLink('tx', a.hash)!} target="_blank" rel="noopener noreferrer">View transaction on Sepolia Etherscan</a></p>}
+                {a.hook && explorerLink('address', a.hook) && <p><a href={explorerLink('address', a.hook)!} target="_blank" rel="noopener noreferrer">View Hook contract on Sepolia Etherscan</a></p>}
                 <div className="panel">
                   <h3>Decoded log inspection</h3>
                   <p
@@ -205,7 +199,7 @@ export function Dialogs() {
                   >
                     LiquidityActivity · 15 decoded fields
                     <br />
-                    This receipt was retrieved through local RPC. Local transactions use internal inspection; no public explorer is configured.
+                    This receipt was retrieved from the configured Ethereum network and checked against its canonical block.
                   </p>
                 </div>
               </>
@@ -616,7 +610,8 @@ export function Dialogs() {
             {notice(
               "Your browser wallet authorizes the transaction. Success is shown only after a successful receipt. Closing this dialog does not cancel a submitted transaction.",
             )}
-            {txHash ? <div className="evidence-fields">{field("Transaction hash", txHash, true)}</div> : null}
+            {txHash ? <div className="evidence-fields">{field("Transaction hash", txHash, true)}
+            {txHash && explorerLink('tx', txHash) && <p><a href={explorerLink('tx', txHash)!} target="_blank" rel="noopener noreferrer">View transaction on Sepolia Etherscan</a></p>}</div> : null}
             {txError ? notice(txError) : null}
             <div className="modal-actions">
               {stage === "await" ? (
@@ -721,15 +716,18 @@ export function Dialogs() {
           {modalTop("SUPPORTED NETWORK")}
           <h2>{state.network}</h2>
           <p>
-            The engineering baseline uses Anvil, chain ID{" "}
-            {process.env.NEXT_PUBLIC_CHAIN_ID ?? "31337"}. Connect a local test wallet to submit transactions.
+            This deployment uses {networkConfig.name}, chain ID {networkConfig.chainId}. Connect a disposable test wallet to submit transactions.
           </p>
           <div className="review-box">
             {field("Network", state.network)}
-            {field("Chain ID", process.env.NEXT_PUBLIC_CHAIN_ID ?? "31337")}
-            {field("Explorer", "Internal receipt inspection")}
+            {field("Chain ID", networkConfig.chainId)}
+            {field("Explorer", networkConfig.explorerUrl ?? "Internal receipt inspection")}
+            {Object.entries(deploymentContracts ?? {}).map(([name, address]) => <div key={name}>
+              {field(name, address, true)}
+              {explorerLink('address', address) && <a href={explorerLink('address', address)!} target="_blank" rel="noopener noreferrer">View {name} on Sepolia Etherscan</a>}
+            </div>)}
           </div>
-          <div className="modal-actions">{btn("Switch to local Ethereum", "reset-state", "primary")}{btn("Done", "close", "ghost")}</div>
+          <div className="modal-actions">{btn(`Switch to ${networkConfig.name}`, "reset-state", "primary")}{btn("Done", "close", "ghost")}</div>
         </ModalFrame>
       );
   }

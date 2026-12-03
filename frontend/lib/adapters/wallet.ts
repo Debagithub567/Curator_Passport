@@ -12,43 +12,125 @@ export function injected(): InjectedProvider {
   if (!provider) throw new Error('No browser wallet found. Install a compatible injected Ethereum wallet.');
   return provider;
 }
-export function createInjectedWallet(getProvider: () => InjectedProvider = injected): WalletAdapter & {
-  session(): Promise<WalletSession>; subscribe(fn: (session: WalletSession | null) => void): () => void;
-} {
-  let connected = false;
-  const session = async () => {
-    if (!connected) throw new Error("Connect your wallet before submitting an action.");
-    const p = getProvider();
+export interface WalletOption { id: string; name: string; icon?: string; rdns?: string }
+interface Discovered extends WalletOption { provider: InjectedProvider }
+function safeIcon(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > 100000) return;
+  if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value)) return value;
+  if (!/^data:image\/svg\+xml(?:;charset=utf-8|;utf8|;base64)?,/i.test(value)) return;
+  try {
+    const svg = value.includes(';base64,') ? atob(value.split(',')[1]) : decodeURIComponent(value.slice(value.indexOf(',') + 1));
+    if (!/<svg[\s>]/i.test(svg) || /<script\b|<foreignObject\b|\son\w+\s*=|javascript:|<!DOCTYPE|(?:href|xlink:href)\s*=\s*['"]\s*(?!#)/i.test(svg)) return;
+    // Only use as an <img> source; never insert provider SVG markup into the DOM.
+    return value;
+  } catch { return; }
+}
+export function safeWalletInfo(value: unknown): WalletOption | null {
+  if (!value || typeof value !== 'object') return null;
+  const i = value as Record<string, unknown>;
+  if (typeof i.uuid !== 'string' || !/^[a-zA-Z0-9._-]{1,100}$/.test(i.uuid) ||
+      typeof i.name !== 'string' || !i.name.trim() || i.name.length > 64) return null;
+  const icon = safeIcon(i.icon);
+  const rdns = typeof i.rdns === 'string' && /^[a-zA-Z0-9.-]{1,100}$/.test(i.rdns) ? i.rdns : undefined;
+  return { id: i.uuid, name: i.name.trim(), icon, rdns };
+}
+export function createInjectedWallet(legacy?: () => InjectedProvider) {
+  let connected = false, connecting = false;
+  let selected: InjectedProvider | undefined;
+  let detach = () => {};
+  const providers = new Map<string, Discovered>();
+  const subscribers = new Set<(session: WalletSession | null) => void>();
+  const providerSubscribers = new Set<(options: WalletOption[]) => void>();
+  let discovering = false;
+  const provider = () => {
+    if (!selected) throw new Error('No browser wallet selected. Connect a detected Ethereum wallet.');
+    return selected;
+  };
+  const session = async (): Promise<WalletSession> => {
+    if (!connected) throw new Error('Connect your wallet before submitting an action.');
+    const p = provider();
     const addresses = await p.request({ method: 'eth_accounts' });
     if (!addresses[0]) throw new Error('Wallet disconnected. Connect your wallet again.');
-    return { address: getAddress(addresses[0]), chainId: Number(BigInt(await p.request({ method: 'eth_chainId' }))), illustrative: false };
+    const chainId = Number(BigInt(await p.request({ method: 'eth_chainId' })));
+    if (p !== selected) throw new Error('Selected wallet changed. Review the action again.');
+    return { address: getAddress(addresses[0]), chainId, illustrative: false };
+  };
+  const options = () => [...providers.values()].map(({provider: _p, ...info}) => info);
+  const announce = (event: Event) => {
+    try {
+      const detail = (event as CustomEvent).detail;
+      const info = safeWalletInfo(detail?.info), p = detail?.provider as InjectedProvider;
+      if (!info || !p || typeof p.request !== 'function') return;
+      const duplicate = [...providers.values()].find(v => v.provider === p);
+      if (duplicate && duplicate.id !== info.id && duplicate.id !== 'injected' && duplicate.id !== 'phantom') return;
+      if (duplicate) providers.delete(duplicate.id);
+      if (providers.has(info.id) && providers.get(info.id)!.provider !== p) return;
+      providers.set(info.id, {...info, provider: p});
+      for (const fn of providerSubscribers) fn(options());
+    } catch { /* Untrusted provider announcements cannot break discovery. */ }
+  };
+  const discover = () => {
+    if (typeof window === 'undefined') return options();
+    if (!discovering) { window.addEventListener('eip6963:announceProvider', announce); discovering = true; }
+    const w = window as unknown as { ethereum?: InjectedProvider; phantom?: {ethereum?: InjectedProvider} };
+    for (const [id, name, p] of [['phantom', 'Phantom', w.phantom?.ethereum], ['injected', 'Browser wallet', legacy ? legacy() : w.ethereum]] as const) {
+      if (p && typeof p.request === 'function' && ![...providers.values()].some(v => v.provider === p)) providers.set(id, {id, name, provider:p});
+    }
+    window.dispatchEvent(new Event('eip6963:requestProvider'));
+    for (const fn of providerSubscribers) fn(options());
+    return options();
+  };
+  const attach = () => {
+    detach();
+    const p = provider();
+    const update = () => { if (connected) void session().then(s => {for (const fn of subscribers) fn(s)}).catch(() => {for (const fn of subscribers) fn(null)}); };
+    const disconnected = () => { connected = false; for (const fn of subscribers) fn(null); };
+    p.on?.('accountsChanged', update); p.on?.('chainChanged', update); p.on?.('disconnect', disconnected);
+    detach = () => {p.removeListener?.('accountsChanged', update); p.removeListener?.('chainChanged', update); p.removeListener?.('disconnect', disconnected)};
   };
   return {
-    session,
-    connect: async () => { await getProvider().request({ method: 'eth_requestAccounts' }); connected = true; try { return await session(); } catch (e) { connected = false; throw e; } },
-    disconnect: async () => { connected = false; },
-    switchChain: async chainId => {
-      const p = getProvider();
+    session, provider, discover,
+    subscribeProviders: (fn: (options: WalletOption[]) => void) => {
+      providerSubscribers.add(fn); fn(discover());
+      return () => { providerSubscribers.delete(fn); if (!providerSubscribers.size && discovering && typeof window !== 'undefined') {window.removeEventListener('eip6963:announceProvider', announce); discovering = false;} };
+    },
+    connect: async (id?: string) => {
+      if (connecting) throw new Error('A wallet connection request is already pending.');
+      discover();
+      const p = id ? providers.get(id)?.provider : legacy ? legacy() : providers.values().next().value?.provider;
+      if (!p) throw new Error('No browser wallet found. Install a compatible injected Ethereum wallet.');
+      connecting = true;
+      try {
+        await p.request({method:'eth_requestAccounts'});
+        detach(); selected = p; connected = true;
+        const value = await session(); attach(); return value;
+      } catch (error) { connected = false; detach(); throw error; }
+      finally { connecting = false; }
+    },
+    disconnect: async () => { connected = false; detach(); selected = undefined; },
+    switchChain: async (chainId: number) => {
+      if (chainId !== networkConfig.chainId) throw new Error('Unsupported target network.');
+      const p = selected ?? (legacy ? legacy() : undefined);
+      if (!p) throw new Error('Connect a detected wallet before switching networks.');
       try { await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: `0x${chainId.toString(16)}` }] }); }
-      catch (e) {
-        if (!(e && typeof e === 'object' && 'code' in e && e.code === 4902)) throw e;
+      catch (error) {
+        if (!(error && typeof error === 'object' && 'code' in error && error.code === 4902)) throw error;
         await p.request({ method: 'wallet_addEthereumChain', params: [{ chainId: `0x${chainId.toString(16)}`,
-          chainName: networkConfig.name, nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: [networkConfig.rpcUrl] }] });
+          chainName: networkConfig.name, nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: [networkConfig.rpcUrl],
+          ...(networkConfig.explorerUrl ? {blockExplorerUrls:[networkConfig.explorerUrl]} : {}) }] });
         await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: `0x${chainId.toString(16)}` }] });
       }
+      if (Number(BigInt(await p.request({method:'eth_chainId'}))) !== chainId) throw new Error('Wallet did not switch to the requested network. Select it in your wallet.');
     },
-    subscribe: fn => {
-      let p: InjectedProvider;
-      try { p = getProvider(); } catch { return () => {}; }
-      const update = () => { if (connected) void session().then(fn).catch(() => fn(null)); };
-      p.on?.('accountsChanged', update); p.on?.('chainChanged', update);
-      return () => { p.removeListener?.('accountsChanged', update); p.removeListener?.('chainChanged', update); };
+    subscribe: (fn: (value: WalletSession | null) => void) => {
+      subscribers.add(fn); if (connected) attach();
+      return () => {subscribers.delete(fn); if (!subscribers.size) detach();};
     },
   };
 }
 const eq = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 export function createTransactions(wallet: ReturnType<typeof createInjectedWallet>, configuration: () => Promise<LiveConfiguration>,
-  getProvider: () => InjectedProvider = injected): TransactionAdapter {
+  getProvider: () => InjectedProvider = wallet.provider): TransactionAdapter {
   const publicClient = createPublicClient({ transport: http(networkConfig.rpcUrl), cacheTime: 0 });
   let busy = false;
   return {
@@ -56,8 +138,8 @@ export function createTransactions(wallet: ReturnType<typeof createInjectedWalle
       if (busy) throw new Error('A wallet submission is already in progress.');
       busy = true;
       try {
-        const config = await configuration(), session = await wallet.session();
-        if (session.chainId !== config.chainId || await publicClient.getChainId() !== config.chainId) throw new Error('Incorrect network. Switch to local Ethereum before submitting.');
+        const config = await configuration(), session = await wallet.session(), selectedProvider = getProvider();
+        if (session.chainId !== config.chainId || await publicClient.getChainId() !== config.chainId) throw new Error(`Incorrect network. Switch to ${networkConfig.name} before submitting.`);
         const anchor = await publicClient.getTransactionReceipt({ hash: config.anchor.hash });
         if (anchor.blockHash !== config.anchor.blockHash) throw new Error('Deployment changed. Refresh before submitting.');
         const account = session.address;
@@ -100,9 +182,9 @@ export function createTransactions(wallet: ReturnType<typeof createInjectedWalle
         }
         const { request } = await publicClient.simulateContract({ address, abi, functionName, args, account });
         const latestSession = await wallet.session();
-        if (!eq(latestSession.address, account) || latestSession.chainId !== config.chainId) throw new Error('Wallet changed. Review this action again.');
+        if (getProvider() !== selectedProvider || !eq(latestSession.address, account) || latestSession.chainId !== config.chainId) throw new Error('Wallet changed. Review this action again.');
         const chain = defineChain({ id: config.chainId, name: networkConfig.name, nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [networkConfig.rpcUrl] } } });
-        const client = createWalletClient({ account, chain, transport: custom(getProvider()) });
+        const client = createWalletClient({ account, chain, transport: custom(selectedProvider) });
         const hash = await client.writeContract({ ...request, chain, account });
         return { kind: 'chain', hash };
       } finally { busy = false; }
