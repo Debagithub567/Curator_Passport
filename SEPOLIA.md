@@ -1,10 +1,12 @@
 # Sepolia deployment — L8.2A
 
-Implementation is ready for the L8.2B approval checkpoint. See [PUBLIC_DEPLOYMENT.md](PUBLIC_DEPLOYMENT.md) for the subsequent data, wallet and hosting implementation and current prerequisites. No public deployment has
-been performed. Do not run commands containing `--broadcast` until the user
-explicitly approves public execution. Public-RPC estimation additionally requires
-approval to transmit compiled deployment bytecode/calldata; `--allow-rpc-bytecode`
-records that choice. Fork tests do not require this disclosure.
+The final request authorizes public deployment, initialization and GitHub main
+publication. Signers, funding and configured infrastructure were verified, but
+current public gas estimates exceed the existing 3M per-transaction gas-unit cap.
+No transaction has been signed or broadcast. See [PUBLIC_DEPLOYMENT.md](PUBLIC_DEPLOYMENT.md)
+for the concrete estimates, pending gas-cap decision, secure wallet import and
+Vercel handoff. The saved revised plan is read-only until that decision arrives.
+Public RPC bytecode estimation is authorized; `--allow-rpc-bytecode` records it.
 
 ## Verified infrastructure
 

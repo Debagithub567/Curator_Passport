@@ -9,17 +9,36 @@ isolated fork addresses/hashes as public evidence.
 | Level | Engineering status | External completion |
 |---|---|---|
 | L8.2A | Official-infrastructure fork compatibility, signed runner, reviewable deployment plan, recovery tests complete | None required |
-| L8.2B | Four-contract deployment command prepared | Needs actual account configuration, RPC/signers, plan approval and broadcast approval |
+| L8.2B | Four-contract deployment command prepared | Account/RPC/signers verified; gas-unit cap decision pending |
 | L8.3 | Two curators, consent, three NFTs, bounded approvals, strict additions/removals implemented and tested in fork | Public initialization pending |
 | L8.4A | Scoped live reads, network selection, bounded log queries, receipt retrieval and API coalescing implemented | Public manifest needed |
 | L8.4B | EIP-6963 selection, provider-bound EIP-1193 signing, network support and explorer links implemented | Real Phantom/MetaMask extension test pending |
-| L8.5 | Vercel configuration and clean build/asset tracing verified | Real public artifacts, GitHub push approval and Vercel publication approval needed |
+| L8.5 | Vercel configuration and clean build/asset tracing verified | Public artifacts pending; user handles Vercel publication |
 | L8.6 | Local-chain browser and isolated-fork acceptance passed | Genuine public-chain acceptance and recording pending |
 
-The supplied funding address `0x0a58A18Bb7C20340Eb03bc43e7DEd0d8C9a77566`
-held **1.1725 Sepolia ETH** at the read-only balance check. No private endpoint,
-account mapping or signer configuration was available to the agent. This does not
-establish ownership of that address or permission to spend from it.
+The final execution request authorizes deployment, initialization and GitHub main
+publication, with aggregate gas spending capped at **0.07 Sepolia ETH**. Account
+setup is complete. The configured chain, five local signers, funded balances,
+official infrastructure hashes and relationships were verified on 2026-12-03
+(block 12264030). No transaction has been signed or broadcast.
+
+**Current blocker: the existing 3M gas-unit limit.** The configured RPC estimates
+10,507,088 gas for Passport, 5,007,397 / 5,007,385 for the demo tokens, and
+9,025,116 for Hook. Explicit simulations at 2.5M and 3M gas fail as out of gas.
+The old Cancun fork gas measurements therefore do not establish the gas required
+on the current public network. No cause is inferred from these observations.
+
+A read-only revised plan is saved in the ignored checkpoint. It proposes a 16M
+per-transaction gas-unit limit and fixed **1,000,000 wei** fee (0.001 gwei), with
+20% gas buffers. The four deployments reserve **0.000035456385 ETH**; the existing
+0.01 ETH per-transaction spending cap and the user-required 0.07 ETH cumulative
+cap remain unchanged. This gas-unit limit increase requires the user's decision;
+it is **not approved by this document**. Never broadcast the revised plan until
+that decision arrives. Resume the existing checkpoint instead of deleting it.
+
+The verified balances were A 0.030, B 0.006, C 0.015, D 0.010 and E 0.010 Sepolia
+ETH. The replacement LP address is `0x863489E1421f1958252DB325F3AeCb08A143Eaf2`.
+The configured endpoint and all keystore/password files remain private and ignored.
 
 ## Finish account setup locally
 
@@ -141,7 +160,7 @@ browser RPC and authenticated server RPC remain separate.
 
 ## Vercel settings
 
-Connect `Debagithub567/Curator_Passport` only after push/publication approval:
+The user will import `Debagithub567/Curator_Passport` into Vercel with:
 
 | Setting | Value |
 |---|---|
@@ -178,11 +197,23 @@ and a nonfunctional test credential solely to verify packaging and client-secret
 exclusion. This is not a deployed public site. No Vercel account access or live URL
 was available in this session.
 
-Push approval is still required before GitHub changes reach Vercel automatically.
+GitHub main publication is authorized by the final execution request.
 Once connected, main commits trigger Production and other branches can create
 Previews; both must use the intended environment and public artifacts.
 
 ## Wallet and manual acceptance
+
+Import the disposable LP account locally with MetaMask **Extension**: Add wallet /
+Import account → select **JSON File** → choose the encrypted file referenced by
+`CURATOR_KEYSTORE_LP` in your local environment → enter its existing keystore
+password directly into the extension. Verify the imported address is
+`0x863489E1421f1958252DB325F3AeCb08A143Eaf2`, then select Ethereum Sepolia
+(chain ID `11155111`) and choose MetaMask in the application's connect dialog.
+This uses the encrypted keystore without extracting a private key into a terminal,
+clipboard, repository or chat. The keystore password differs from the MetaMask
+unlock password. See the [official MetaMask import instructions](https://support.metamask.com/start/use-an-existing-wallet/).
+Keep the funding wallet separate; only the disposable LP account is needed for
+the enrollment and NFT approval demonstration.
 
 The connect dialog lists detected EIP-6963 Ethereum providers, with a Phantom
 namespace and generic legacy fallback where necessary. Discovery deduplicates
@@ -270,6 +301,6 @@ Chromium executable, or install the locked revision's browser locally.
 
 PublicNode served the original pinned fork initially, then rejected older account
 state with HTTP 403: `Archive requests require a personal token`. Current-state
-reads and a refreshed latest-state fork succeeded. No Chainstack limitation has
-been established because its endpoint was not available. For a pinned block,
+reads and a refreshed latest-state fork succeeded. The configured Chainstack endpoint passed current infrastructure reads; current
+deployment estimates exceed the previously tested 3M gas-unit cap. For a pinned block,
 configure an endpoint whose plan includes the necessary historical state.

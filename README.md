@@ -9,7 +9,7 @@ it does **not** grant NFT management permission or restrict strategy execution.
 
 Canonical integration, wallet consent, final activity evidence and supported
 position closure are covered by 94 executable Foundry tests. L2 adds local Anvil deployment, L3 adds live data reads, and L6 adds the integrated
-frontend described below. Sepolia deployment tooling, scoped public data reads, wallet selection and Vercel configuration are now implemented; public deployment is pending signing setup and approval. Financial analytics remain unavailable. The L1 behavior described here supersedes
+frontend described below. Sepolia deployment tooling, scoped public data reads, wallet selection and Vercel configuration are now implemented; signers and funding are verified, but public deployment is blocked by current gas estimates exceeding the existing 3M gas-unit cap. Financial analytics remain unavailable. The L1 behavior described here supersedes
 older implementation assumptions in the design documents.
 
 ## Sepolia and hosting status
@@ -17,7 +17,8 @@ older implementation assumptions in the design documents.
 See [PUBLIC_DEPLOYMENT.md](PUBLIC_DEPLOYMENT.md) for account setup, safe signing,
 Vercel settings, manual acceptance and recording. [SEPOLIA.md](SEPOLIA.md) records
 verified Uniswap infrastructure and runner recovery. Public project contracts
-have not been broadcast yet; isolated fork hashes are not public evidence.
+have not been broadcast yet: increasing the gas-unit cap needs a user decision.
+No gas has been spent. Isolated fork hashes are not public evidence.
 
 The approved frontend supports local Anvil and Sepolia, explicit injected-wallet
 selection and network-aware receipt links. The Node API reads only project NFT
