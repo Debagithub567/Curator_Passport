@@ -24,5 +24,8 @@ docs/
 
 # Recreated local chain manifests, exact ABI exports and RPC evidence
 /deployments/local/
+/deployments/.sepolia-state/
+# Local account mappings are optional private operational configuration.
+/deployments/sepolia/accounts.local.json
 __pycache__/
 node_modules/
