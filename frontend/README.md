@@ -1,7 +1,7 @@
 # Curator Passport frontend
 
 The approved six-page Next.js application connects to the existing L3 reader and
-local Ethereum contracts. Layouts, styles, assets and responsive breakpoints are
+the selected local Anvil or Sepolia deployment. Layouts, styles, assets and responsive breakpoints are
 preserved. The landing announcement strip is removed. Application reads are live;
 fixtures are isolated to tests and there is no demo-mode toggle or fallback.
 
@@ -145,3 +145,14 @@ See [INTEGRATION.md](INTEGRATION.md) for the server/client boundary and
 This remains the documented hackathon scope: trusted registry verification,
 ERC20-only canonical PositionManager, no public deployment or production indexer.
 Recorded token deltas/fees are execution evidence, not profit, APY or monetary AUM.
+
+## Sepolia and Vercel
+
+[Public deployment handoff](../PUBLIC_DEPLOYMENT.md) contains exact Vercel settings,
+server/public environment boundaries, account setup and manual testing. The API
+traces the selected manifest and integrity-checked ABIs; public build packaging is
+gated by `npm run check:package`. Do not publish marked fork artifacts.
+
+Wallets use detected EIP-6963 providers and the existing EIP-1193/Viem adapter.
+Actual Phantom/MetaMask extension verification remains manual. The approved
+layouts and styles are preserved.

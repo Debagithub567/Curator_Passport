@@ -1,6 +1,6 @@
 > L1 implementation update: [LLD.md](LLD.md) sections 7–9 specify the final Hook
 > event, attribution rules and lifecycle boundaries. [README.md](README.md) records
-> current verified behavior. Off-chain components remain design only.
+> current verified behavior. The implemented L3/API/frontend architecture and public deployment status are described in [PUBLIC_DEPLOYMENT.md](PUBLIC_DEPLOYMENT.md).
 
 
 # Curator Passport — High-Level Design

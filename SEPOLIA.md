@@ -1,6 +1,6 @@
 # Sepolia deployment — L8.2A
 
-Implementation is ready for the L8.2B approval checkpoint. No public deployment has
+Implementation is ready for the L8.2B approval checkpoint. See [PUBLIC_DEPLOYMENT.md](PUBLIC_DEPLOYMENT.md) for the subsequent data, wallet and hosting implementation and current prerequisites. No public deployment has
 been performed. Do not run commands containing `--broadcast` until the user
 explicitly approves public execution. Public-RPC estimation additionally requires
 approval to transmit compiled deployment bytecode/calldata; `--allow-rpc-bytecode`
@@ -118,7 +118,7 @@ forge test --no-match-contract CuratorPassportSepoliaTest
 The Solidity fork tests require `SEPOLIA_RPC_URL`; without it they explicitly skip.
 Optional `SEPOLIA_FORK_BLOCK` overrides their default pinned block.
 
-The signed smoke test creates a NEW Anvil fork on an ephemeral loopback port,
+Use `SEPOLIA_FORK_BLOCK=latest` for the signed smoke test when the pinned historical block requires archival access. The signed smoke test creates a NEW Anvil fork on an ephemeral loopback port,
 uses random temporary encrypted keystores, and deletes all keys/artifacts on exit.
 A local proxy prevents upstream submission, estimation and `eth_call`; only
 public state reads reach Sepolia. The test funds only its child fork, never the
@@ -132,6 +132,10 @@ with a temporary manifest; it never resets/reuses the existing demo chain.
 These are prepared execution commands, **not authorization to run them now**:
 
 ```sh
+python3 scripts/sepolia.py plan \
+  --accounts deployments/sepolia/accounts.local.json \
+  --allow-rpc-bytecode
+
 python3 scripts/sepolia.py deploy \
   --accounts deployments/sepolia/accounts.local.json \
   --broadcast --allow-rpc-bytecode
@@ -266,6 +270,7 @@ higher. Recheck actual balances and fee conditions before authorization.
 
 Required before public execution: actual account mapping, encrypted keystores,
 funded balances, suitable RPC, and explicit user approval for external bytecode
-estimation and broadcast. Frontend adaptation and Vercel hosting remain a later
-milestone. No database, extra backend, generalized network framework, or finalized
-contract/frontend changes were introduced.
+estimation and broadcast. Data adaptation, wallet selection and Vercel packaging
+are now implemented as described in PUBLIC_DEPLOYMENT.md; public hosting remains
+pending. No database, extra backend, generalized network framework or finalized
+smart-contract changes were introduced.

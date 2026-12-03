@@ -1,3 +1,8 @@
+> L8 update: [PUBLIC_DEPLOYMENT.md](../PUBLIC_DEPLOYMENT.md) supersedes local-only
+> configuration and wallet-selection details below. The reader now scopes shared
+> PositionManager logs to project NFT IDs; the API coalesces concurrent reads,
+> selects the network explicitly and sanitizes RPC errors.
+
 # L6 integration architecture
 
 The six approved routes now use live registry state and Hook evidence. L6 keeps

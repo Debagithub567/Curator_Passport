@@ -1,3 +1,33 @@
+# L8 engineering verification — 3 December 2026
+
+- All 94 existing Solidity tests pass; three focused Sepolia fork tests passed
+  against official infrastructure. The signed runner also passed a latest-state
+  fork with a mined Hook, strict activity, 44 successful local transactions and
+  repeat initialization without duplicate nonces.
+- Root data tests now include indexed shared-PositionManager scoping and bounded
+  range splitting. The scoped reader passed against two curators, three real fork
+  NFTs with global IDs above 3 and ten Hook records with canonical receipts.
+- Root integration passed all five checks on a separate disposable Anvil node.
+- All six browser routes and the existing permission/transaction workflow passed
+  using a test EIP-1193 provider, including rejection, separate enrollment/approval,
+  real add/remove evidence, unenrollment, approval revocation and error states.
+- Wallet unit tests cover EIP-6963 discovery, explicit provider selection,
+  deduplication, metadata/icon validation, listener isolation, disconnect,
+  add/switch fallback and chain-configuration mismatch rejection.
+- A clean temporary checkout used fresh root/frontend lockfile installations,
+  Sepolia configuration, typechecks, frontend tests and a production build. The
+  actual API trace included the marked fork manifest and every SHA-256-checked
+  ABI; the server-only test RPC value was absent from client assets.
+- Simulation artifacts remain ignored and publication checks reject them. No
+  public project contracts, public transaction receipts or hosted URL exist yet.
+- Genuine Phantom/MetaMask extension prompts, domain security reputation and
+  public Sepolia/HTTPS acceptance remain manual checks after authorized deployment.
+
+See [PUBLIC_DEPLOYMENT.md](../PUBLIC_DEPLOYMENT.md) for setup and the recording flow.
+The historical L6 evidence below is explicitly local-chain evidence.
+
+---
+
 # L6 verification — 3 December 2026
 
 ## Verified against real local Ethereum
