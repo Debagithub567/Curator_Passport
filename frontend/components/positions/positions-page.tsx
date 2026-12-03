@@ -14,6 +14,7 @@ import { AppShell } from "@/components/layout/app-shell";
 export function PositionsPage() {
   const { state, curators, positions, activities, alice, faqs, cBy, pBy } =
     usePassport();
+  const owned = positions.filter(p => state.address && p.owner.toLowerCase() === state.address.toLowerCase() && p.lifecycle === "Active" && p.supported !== false);
   return (
     <AppShell
       children={
@@ -53,25 +54,25 @@ export function PositionsPage() {
                     marginTop: "20px",
                   }}
                 >
-                  Illustrative wallet connection · No signatures requested
+                  Injected wallet · Wallet confirmation required for transactions
                 </div>
               </div>
             </div>
           ) : (
             <>
               {metrics([
-                ["Owned supported positions", positions.length],
+                ["Owned supported positions", owned.length],
                 [
                   "Enrolled positions",
-                  positions.filter((p) => p.curator).length,
+                  owned.filter((p) => p.curator).length,
                 ],
                 [
                   "Available positions",
-                  positions.filter((p) => !p.curator).length,
+                  owned.filter((p) => !p.curator).length,
                 ],
                 [
                   "Management approved",
-                  positions.filter((p) => p.approved).length,
+                  owned.filter((p) => p.approved).length,
                 ],
               ])}
               <div
@@ -90,8 +91,9 @@ export function PositionsPage() {
                 </span>
                 {btn("Disconnect", "disconnect", "ghost small")}
               </div>
+              {!owned.length ? <div className="empty"><h3>No owned supported positions</h3><p>Connect the wallet that owns the local position NFTs.</p></div> : null}
               <div className="positions-grid">
-                {positions.map((p) => (
+                {owned.map((p) => (
                   <PositionCard key={p.id} position={p} />
                 ))}
               </div>

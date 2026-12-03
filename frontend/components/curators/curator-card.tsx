@@ -24,7 +24,7 @@ export function CuratorCard({
   const selected = state.compare.includes(c.id);
   return (
     <article className="curator-card">
-      <div className={"curator-cover " + c.id}>
+      <div className={"curator-cover " + (c.name === "Meridian Capital" ? "meridian" : "atlas")}>
         <span className="cover-label">
           PERSISTENT IDENTITY / {c.visualLabel ?? c.name.toUpperCase()}
         </span>
@@ -34,7 +34,7 @@ export function CuratorCard({
         {avatar(c)}
         <div className="row between curator-title">
           <h3>{c.name}</h3>
-          {verified()}
+          {verified(c.verified)}
         </div>
         <p>{c.tag}</p>
         <div
@@ -61,7 +61,7 @@ export function CuratorCard({
           </div>
         </div>
         <div className="spark-wrap">
-          {spark(c.id)}
+          {spark(activities.filter(a => a.curator === c.id && a.classification === "CURATOR").map((_, i) => i + 1))}
           <span>
             {c.adds} addition{c.adds === 1 ? "" : "s"} · {c.removes} removal
             {c.removes === 1 ? "" : "s"}

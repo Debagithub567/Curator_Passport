@@ -21,9 +21,9 @@ export function ActivityChart({
     return days
       .map((day, index) => {
         cumulative += activities.filter(
-          (a) => a.curator === who.id && a.timestamp.slice(0, 10) === day,
+          (a) => a.classification === "CURATOR" && a.curator === who.id && a.timestamp.slice(0, 10) === day,
         ).length;
-        return `${index ? "L" : "M"}${index * (560 / Math.max(1, days.length - 1)) + 20} ${180 - (cumulative / scale) * 155}`;
+        return `${index ? "L" : "M"}${days.length === 1 ? 580 : index * (560 / Math.max(1, days.length - 1)) + 20} ${180 - (cumulative / scale) * 155}`;
       })
       .join(" ");
   };
@@ -39,7 +39,7 @@ export function ActivityChart({
         viewBox="0 0 600 190"
         preserveAspectRatio="none"
         role="img"
-        aria-label="Illustrative cumulative recorded operations over three days"
+        aria-label="Cumulative operations from recorded curator events"
       >
         <defs>
           <linearGradient id="chartfill" x1="0" y1="0" x2="0" y2="1">

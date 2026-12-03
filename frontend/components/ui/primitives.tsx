@@ -98,13 +98,13 @@ const avatar = (c: CuratorView | undefined, large = false) => (
   <div
     className={
       "avatar " +
-      (c?.id === "meridian" ? "meridian" : "") +
+      (c?.name === "Meridian Capital" ? "meridian" : "") +
       " " +
       (large ? "large" : "")
     }
   >
     <svg viewBox="0 0 40 40" fill="none" aria-hidden="true">
-      {c?.id === "meridian" ? (
+      {c?.name === "Meridian Capital" ? (
         <>
           <path d="M8 28 20 7l12 21H8Z" stroke="currentColor" strokeWidth="2" />
           <path
@@ -126,8 +126,8 @@ const avatar = (c: CuratorView | undefined, large = false) => (
     </svg>
   </div>
 );
-const verified = () => (
-  <span className="pill verified">{icon("shield")} Registry verified</span>
+const verified = (isVerified = true) => (
+  <span className="pill verified">{icon("shield")} {isVerified ? "Registry verified" : "Not verified"}</span>
 );
 const btn = (label: ReactNode, action: string, cls = "", ico = "") => (
   <button className={"btn " + cls} data-action={action}>
@@ -154,34 +154,17 @@ const notice = (text: ReactNode) => (
 const pill = (text: ReactNode, cls = "") => (
   <span className={"pill " + cls}>{text}</span>
 );
-const spark = (id = "atlas") => (
-  <svg
-    className="mini-spark"
-    viewBox="0 0 240 60"
-    preserveAspectRatio="none"
-    aria-label="Illustrative cumulative operations"
-  >
-    <path
-      d="M0 58H240M0 30H240M0 2H240"
-      stroke="currentColor"
-      opacity=".12"
-      strokeDasharray="3 4"
-    />
-    <path
-      d={
-        id === "atlas"
-          ? "M0 54H40V44H90V32H145V18H200V5H240"
-          : "M0 55H68V40H130V25H195V13H240"
-      }
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-    />
-  </svg>
-);
+const spark = (counts: number[] = []) => {
+  const max = Math.max(1, ...counts);
+  const points = counts.map((n, i) => `${i ? "L" : "M"}${i * 240 / Math.max(1, counts.length - 1)} ${58 - n / max * 53}`).join(" ");
+  return <svg className="mini-spark" viewBox="0 0 240 60" preserveAspectRatio="none" aria-label="Cumulative recorded curator operations">
+    <path d="M0 58H240M0 30H240M0 2H240" stroke="currentColor" opacity=".12" strokeDasharray="3 4" />
+    <path d={points || "M0 58H240"} fill="none" stroke="currentColor" strokeWidth="2" />
+  </svg>;
+};
 const metrics = (items: [string, ReactNode, string?][]) => (
   <div className="metrics">
-    {items.map(([label, value, sub = "Illustrative preview data"], __index) => (
+    {items.map(([label, value, sub = "Live registry & Hook evidence"], __index) => (
       <div className="metric" key={__index}>
         <div className="label">{label}</div>
         <strong>{value}</strong>
@@ -225,7 +208,7 @@ function field(label: string, value: unknown, canCopy = false) {
     <div className="evidence-field" key={label}>
       <span>{label}</span>
       <div className="field-value">
-        {String(value ?? "Not submitted (illustrative)")}
+        {String(value ?? "Unavailable")}
       </div>
       {canCopy ? copy(String(value)) : ""}
     </div>

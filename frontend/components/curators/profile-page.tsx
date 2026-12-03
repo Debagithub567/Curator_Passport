@@ -182,7 +182,7 @@ export function CuratorProfilePage({ id }: { id: string }) {
             </thead>
             <tbody>
               {positions
-                .filter((p) => p.curator === id)
+                .filter((p) => p.curator === id && p.enrollmentValid !== false && p.lifecycle === "Active")
                 .map((p, __index) => (
                   <tr key={__index}>
                     <td>
@@ -192,8 +192,8 @@ export function CuratorProfilePage({ id }: { id: string }) {
                     </td>
                     <td className="mono">{short(p.owner)}</td>
                     <td>v{p.version}</td>
-                    <td>{pill("Valid", "success")}</td>
-                    <td>Active NFT</td>
+                    <td>{pill(p.enrollmentValid ? "Valid" : p.status, p.enrollmentValid ? "success" : "")}</td>
+                    <td>{p.lifecycle} NFT</td>
                     <td>
                       <button
                         className="table-btn"
@@ -312,7 +312,7 @@ export function CuratorProfilePage({ id }: { id: string }) {
               {avatar(c, true)}
             </div>
             <h1>{c.name}</h1>
-            <div>{verified()}</div>
+            <div>{verified(c.verified)}</div>
             <div
               className="row"
               style={{

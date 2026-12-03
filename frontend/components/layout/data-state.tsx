@@ -21,12 +21,12 @@ const states: Record<string, [string, string, string]> = {
   empty: [
     "Nothing here yet",
     "No supported records are available for this view. Connect a wallet or refresh after supported activity has been recorded.",
-    "Return to preview",
+    "Refresh data",
   ],
   "no-owned": [
     "No owned positions",
     "This wallet has no supported Uniswap v4 position NFTs. Connect the wallet that owns your positions.",
-    "Return to preview",
+    "Refresh data",
   ],
   "no-enrolled": [
     "No enrolled positions",
@@ -76,7 +76,7 @@ export function DataState() {
         {btn(conf[2], "reset-state", "primary")}
       </div>
       {notice(
-        "State inspection for visual review. Fixture mode has no live RPC connection.",
+        "This application reads the configured local Ethereum deployment. No fixture fallback is used.",
       )}
     </>
   );

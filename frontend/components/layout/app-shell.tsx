@@ -129,8 +129,7 @@ export function AppShell({
         </header>
         <div className="app-disclosure">
           <span>
-            DESIGN PREVIEW · Illustrative data and wallet actions. No blockchain
-            transactions.
+            LIVE LOCAL ETHEREUM · Registry state and authenticated Hook evidence.
           </span>
           <span>
             {networkConfig.name} · Chain {networkConfig.chainId}
@@ -138,7 +137,7 @@ export function AppShell({
         </div>
         <main className="page">
           {state.scenario === "normal" ? content : <DataState />}
-          {<StateInspector />}
+
         </main>
       </div>
       {state.compare.length ? (

@@ -7,6 +7,7 @@ export interface WalletView {
   active: boolean;
   since: string;
   revoked?: string;
+  history?: { event: string; hash: Hash; timestamp: string; block: string }[];
 }
 export interface CuratorView {
   id: string;
@@ -44,6 +45,10 @@ export interface PositionView {
   version: IntegerString;
   approved: boolean;
   approvalWallet?: Address | null;
+  approvedForAll?: Address[];
+  enrollmentValid?: boolean;
+  enrollmentReason?: string | null;
+  supported?: boolean;
   status: string;
   lifecycle: "Active" | "Closed" | "Burned";
   last: string;
@@ -52,6 +57,9 @@ export interface PositionView {
 }
 export interface ActivityView {
   id: number;
+  eventId?: string;
+  curatorId?: Hash;
+  rawAmount0?: string; rawAmount1?: string; rawFees0?: string; rawFees1?: string;
   curator: string | null;
   classification: Attribution;
   operation: "Add liquidity" | "Remove liquidity";
@@ -108,6 +116,7 @@ export interface AppState {
   path: string;
   connected: boolean;
   address: Address | null;
+  walletChainId?: number;
   compare: string[];
   profileTab: string;
   search: string;
@@ -149,12 +158,14 @@ export interface DialogState {
   step?: number;
   tab?: string;
   action?: string;
+  operator?: Address;
   stage?: TransactionStage;
 }
 export type PermissionRequest =
   | { kind: "enroll"; tokenId: bigint; curatorId: Hash }
   | { kind: "unenroll"; tokenId: bigint }
   | { kind: "approve"; tokenId: bigint; wallet: Address }
-  | { kind: "remove-approval"; tokenId: bigint };
+  | { kind: "remove-approval"; tokenId: bigint }
+  | { kind: "remove-operator-approval"; tokenId: bigint; operator: Address; confirmed: boolean };
 export type Submission =
   { kind: "illustrative"; hash: null } | { kind: "chain"; hash: Hash };

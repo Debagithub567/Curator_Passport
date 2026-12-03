@@ -23,8 +23,9 @@ export function ComparePage() {
   if (choices.length === 1)
     choices.push(curators.find((c) => c.id !== choices[0])!.id);
   const [a, b] = choices.map(cBy);
+  if (!a || !b) return <AppShell title="Compare"><div className="empty"><h3>Select two registered curators</h3></div></AppShell>;
   const rows: [string, (c: CuratorView) => ReactNode][] = [
-    ["Registry verification", () => pill("Verified", "verified")],
+    ["Registry verification", (c) => pill(c.verified ? "Verified" : "Not verified", c.verified ? "verified" : "")],
     ["Registration date", (c) => fmt(c.registered)],
     [
       "Active authorized wallets",
@@ -60,7 +61,7 @@ export function ComparePage() {
                         color: "#a9c1d6",
                       }}
                     >
-                      Registry verified
+                      {c.verified ? "Registry verified" : "Not verified"}
                     </span>
                   </div>
                 </div>
@@ -123,7 +124,7 @@ export function ComparePage() {
             <div className="panel">
               <div className="panel-header">
                 <h3>Cumulative recorded activity</h3>
-                <small>Illustrative</small>
+                <small>Recorded events</small>
               </div>
               {<ActivityChart curator={a} compare={true} />}
               <div
@@ -148,7 +149,7 @@ export function ComparePage() {
                   <div className="bar">
                     <span
                       style={{
-                        width: (c.ops / Math.max(a.ops, b.ops)) * 100 + "%",
+                        width: (c.ops / Math.max(1, a.ops, b.ops)) * 100 + "%",
                       }}
                     ></span>
                   </div>
@@ -188,7 +189,7 @@ export function ComparePage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {["WETH", "USDC"].map((t, i) => (
+                  {a.fees.map(([t], i) => (
                     <tr key={i}>
                       <td>{t}</td>
                       <td className="mono">{a.fees[i][1]}</td>

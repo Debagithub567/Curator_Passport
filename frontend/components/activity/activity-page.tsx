@@ -31,7 +31,7 @@ export function ActivityPage() {
             .toLowerCase()
             .includes(state.activitySearch.toLowerCase())) &&
         (!state.positionSearch || a.tokenId.includes(state.positionSearch)) &&
-        (!state.operatorSearch || a.operator.includes(state.operatorSearch)) &&
+        (!state.operatorSearch || a.operator.toLowerCase().includes(state.operatorSearch.toLowerCase())) &&
         (!state.dateFrom || a.timestamp >= state.dateFrom) &&
         (!state.dateTo || a.timestamp.slice(0, 10) <= state.dateTo),
     );
@@ -166,7 +166,7 @@ export function ActivityPage() {
           </div>
           <div className="result-count">
             {items.length} operation{items.length === 1 ? "" : "s"} ·
-            Illustrative fixtures · Click an operation to inspect all 15 fields
+            Live Hook logs · Click an operation to inspect all 15 fields
           </div>
           {<ActivityTable items={items} />}
           <div className="evidence-explainer">

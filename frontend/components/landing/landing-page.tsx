@@ -30,6 +30,7 @@ const flowNames = [
 export function LandingPage() {
   const { state, curators, positions, activities, alice, faqs, cBy, pBy } =
     usePassport();
+  if (!curators.length) return <main className="page"><h1>Curator Passport</h1><p>No registered curators yet.</p>{navbtn("Open workspace", "/curators", "primary")}</main>;
   return (
     <>
       <div className="nav-line">
@@ -115,7 +116,7 @@ export function LandingPage() {
               <span>Non-custodial</span>
             </div>
           </div>
-          <div className="hero-art">
+          <div className="hero-art" aria-label="Decorative product illustration using current registry statistics">
             <div className="float-card float-one">
               <div className="row between">
                 <span
@@ -172,7 +173,7 @@ export function LandingPage() {
                     marginTop: "18px",
                   }}
                 >
-                  {verified()}
+                  {verified(curators[0]?.verified)}
                 </div>
                 <div className="passport-metrics">
                   <div>
@@ -255,14 +256,14 @@ export function LandingPage() {
               >
                 Recorded activity
               </span>
-              {spark()}
+              {spark(activities.filter(a => a.classification === "CURATOR" && a.curator === curators[0].id).map((_, i) => i + 1))}
             </div>
             <div className="hero-caption">
-              ILLUSTRATIVE PRODUCT DATA · INTERACTIVE DESIGN PREVIEW
+              DECORATIVE PRODUCT ILLUSTRATION · LIVE REGISTRY COUNTS
             </div>
           </div>
         </section>
-        <section className="section grid-texture" id="product">
+        <section className="section grid-texture" id="product" aria-label="Product illustrations, not transaction evidence">
           <div className="section-intro">
             <div>
               <div className="eyebrow">IDENTITY MEETS ACCOUNTABILITY</div>
@@ -351,8 +352,8 @@ export function LandingPage() {
                     color: "#7b8791",
                   }}
                 >
-                  <span>Caller WETH delta</span>
-                  <span className="mono">−0.025 WETH</span>
+                  <span>Illustrative caller WETH delta</span>
+                  <span className="mono">−0.025 WETH · illustration</span>
                 </div>
               </div>
             </article>
@@ -537,8 +538,7 @@ export function LandingPage() {
               marginTop: "18px",
             }}
           >
-            Illustrative curator profiles and activity values for this design
-            preview.
+            Live registry identities and recorded Hook activity. Display names are unverified presentation metadata.
           </div>
         </section>
         <section className="section control-section">
@@ -575,7 +575,7 @@ export function LandingPage() {
             </div>
             <div className="permission-row">
               <div>
-                NFT ownership<p>Alice · {short(alice)}</p>
+                NFT ownership<p>Owner · {short(positions[0].owner)}</p>
               </div>
               {pill("Retained", "success")}
             </div>
@@ -592,7 +592,7 @@ export function LandingPage() {
               <div>
                 NFT management approval<p>A separate LP decision</p>
               </div>
-              {pill("Not granted")}
+              {pill(positions[0].approved ? "Approved" : "Not granted")}
             </div>
             <p
               style={{

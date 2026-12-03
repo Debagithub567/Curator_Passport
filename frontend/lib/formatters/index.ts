@@ -1,7 +1,7 @@
 export const short = (value: string | null | undefined) =>
   value ? value.slice(0, 6) + "…" + value.slice(-4) : "—";
 export const fmt = (value: string) =>
-  new Date(value).toLocaleDateString("en-GB", {
+  !value || Number.isNaN(Date.parse(value)) ? "—" : new Date(value).toLocaleDateString("en-GB", {
     day: "2-digit",
     month: "short",
     year: "numeric",
