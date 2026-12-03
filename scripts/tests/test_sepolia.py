@@ -95,7 +95,8 @@ class RecoveryTests(unittest.TestCase):
             if self.fail_response: raise RuntimeError('lost RPC response')
             return self.hash
         if method == 'eth_blockNumber': return '0x2'
-        if method == 'eth_getBlockByNumber': return {'hash': '0x' + 'ab'*32}
+        if method == 'eth_getBlockByNumber': return {'hash': '0x' + 'ab'*32, 'number': '0x2', 'baseFeePerGas': hex(100)}
+        if method == 'eth_maxPriorityFeePerGas': return hex(10)
         raise AssertionError(method)
 
     def transact(self, intent='same'):
@@ -124,6 +125,35 @@ class RecoveryTests(unittest.TestCase):
         self.args.max_tx_wei = 10**16; self.args.max_total_wei = 1
         with self.assertRaisesRegex(RuntimeError, 'Cumulative'): self.transact()
         self.assertEqual(self.sent, [])
+
+    def test_eip1559_insufficient_base_or_priority_stops_before_signing(self):
+        self.args.priority_fee_wei = 20; self.args.gas_price_wei = 219
+        with self.assertRaisesRegex(RuntimeError, 'current base fee'): self.transact()
+        self.args.gas_price_wei = 250; self.args.priority_fee_wei = 9
+        with self.assertRaisesRegex(RuntimeError, 'priority fee'): self.transact()
+        self.assertEqual(self.sent, []); self.assertEqual(self.r.checkpoints, {})
+
+    def test_eip1559_signing_and_reservation_use_maximum_fee(self):
+        self.args.priority_fee_wei = 20; self.args.gas_price_wei = 250
+        self.transact()
+        step = self.r.checkpoints['test']
+        self.assertEqual(step['reservedWei'], str(120000 * 250))
+        self.assertEqual(step['tx']['type'], '0x2'); self.assertNotIn('gasPrice', step['tx'])
+        args = s.cast.call_args.args
+        self.assertIn('--priority-gas-price', args); self.assertNotIn('--legacy', args)
+        self.assertEqual(step['feeCheck']['baseFeePerGas'], '100')
+
+    def test_saved_eip1559_fees_rechecked_before_resubmission(self):
+        self.args.priority_fee_wei = 20; self.args.gas_price_wei = 250
+        self.mined = False; self.fail_response = True
+        with self.assertRaisesRegex(RuntimeError, 'lost'): self.transact()
+        original_rpc = self.r.rpc
+        def higher_base(method, params=None):
+            if method == 'eth_getBlockByNumber': return {'baseFeePerGas': hex(1000), 'number': '0x3'}
+            return original_rpc(method, params)
+        self.r.rpc = higher_base
+        with self.assertRaisesRegex(RuntimeError, 'current base fee'): self.transact()
+        self.assertEqual(len(self.sent), 1)
 
     def test_plan_mines_final_hook_and_estimates_without_signing(self):
         original = Path(__file__).resolve().parents[2]

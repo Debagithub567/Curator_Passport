@@ -131,7 +131,8 @@ class Runner:
     def rpc(self, method, params=None):
         require(method in {'eth_chainId', 'eth_getCode', 'eth_call', 'eth_estimateGas', 'eth_getBalance',
                           'eth_getBlockByNumber', 'eth_blockNumber', 'eth_getTransactionCount',
-                          'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_sendRawTransaction'}, 'RPC method not permitted')
+                          'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_sendRawTransaction',
+                          'eth_maxPriorityFeePerGas'}, 'RPC method not permitted')
         if method == 'eth_sendRawTransaction':
             require(self.args.broadcast, 'Broadcast disabled; approval checkpoint')
         if method == 'eth_estimateGas' and not self.loopback:
@@ -157,6 +158,26 @@ class Runner:
 
     def save(self):
         atomic_json(self.state_path, self.state, private=True)
+
+    def fee_fields(self):
+        if self.args.priority_fee_wei is None:
+            return {'gasPrice': hex(self.args.gas_price_wei)}
+        return {'type': '0x2', 'maxFeePerGas': hex(self.args.gas_price_wei),
+                'maxPriorityFeePerGas': hex(self.args.priority_fee_wei)}
+
+    def verify_fees(self, tx=None):
+        fields = tx or self.fee_fields()
+        if 'maxFeePerGas' not in fields:
+            return None  # Preserve the existing explicit legacy mode for local tests.
+        block = self.rpc('eth_getBlockByNumber', ['latest', False])
+        base = int(block['baseFeePerGas'], 16)
+        suggested = int(self.rpc('eth_maxPriorityFeePerGas'), 16)
+        maximum, priority = int(fields['maxFeePerGas'], 16), int(fields['maxPriorityFeePerGas'], 16)
+        require(priority >= suggested and maximum >= 2 * base + priority,
+                'EIP-1559 fee settings do not cover twice the current base fee and suggested priority fee')
+        return {'blockNumber': int(block['number'], 16), 'baseFeePerGas': str(base),
+                'suggestedPriorityFeePerGas': str(suggested), 'maxFeePerGas': str(maximum),
+                'maxPriorityFeePerGas': str(priority)}
 
     def preflight(self):
         require(int(self.rpc('eth_chainId'), 16) == CHAIN, 'Expected Ethereum Sepolia chain ID 11155111')
@@ -208,9 +229,10 @@ class Runner:
                 require(int(receipt['status'], 16) == 1, f"Previously failed transaction {step['hash']}; use a new operation ID after diagnosis")
                 return self.wait(step['hash'])
         else:
-            # Use a legacy transaction with an explicit fee ceiling: deterministic offline signing.
+            # Both fee modes have an explicit maximum and deterministic offline signing.
             gas_price = self.args.gas_price_wei
-            tx = {'from': self.roles[role], 'data': build_data(), 'value': '0x0', 'gasPrice': hex(gas_price)}
+            fee_check = self.verify_fees()
+            tx = {'from': self.roles[role], 'data': build_data(), 'value': '0x0', **self.fee_fields()}
             if target:
                 tx['to'] = target
             estimated = int(self.rpc('eth_estimateGas', [tx]), 16)
@@ -224,12 +246,12 @@ class Runner:
             nonce = self.rpc('eth_getTransactionCount', [tx['from'], 'pending'])
             require(nonce == self.rpc('eth_getTransactionCount', [tx['from'], 'latest']), 'Signer has pending transactions; settle them before continuing')
             tx.update(gas=hex(gas), nonce=nonce)
-            step = {'context': context, 'tx': tx, 'estimatedGas': estimated, 'reservedWei': str(cost)}
+            step = {'context': context, 'tx': tx, 'estimatedGas': estimated, 'reservedWei': str(cost), 'feeCheck': fee_check}
             self.checkpoints[label] = step
             self.save()  # Persist intent/nonce BEFORE signing or submission.
         tx = step['tx']
         require(tx['from'] == self.roles[role] and tx.get('to') == target, 'Checkpoint sender/target mismatch')
-        require(int(tx['gas'], 16) <= self.args.max_gas and int(tx['gasPrice'], 16) <= self.args.gas_price_wei,
+        require(int(tx['gas'], 16) <= self.args.max_gas and int(tx.get('maxFeePerGas', tx.get('gasPrice')), 16) <= self.args.gas_price_wei,
                 'Saved transaction exceeds current gas/fee limits')
         require(int(step['reservedWei']) <= self.args.max_tx_wei and
                 sum(int(s['reservedWei']) for s in self.checkpoints.values()) <= self.args.max_total_wei,
@@ -244,9 +266,11 @@ class Runner:
                 # Recheck saved calldata/deadline before (re)submission. A stale deadline
                 # fails here without spending gas; never silently reprice/rewrite a signed intent.
                 simulation = {k: v for k, v in tx.items() if k != 'nonce'}
+                step['feeCheck'] = self.verify_fees(tx)
                 self.rpc('eth_estimateGas', [simulation])
-                params = ['mktx', '--legacy', '--chain', str(CHAIN), '--nonce', str(int(tx['nonce'], 16)),
-                          '--gas-limit', str(int(tx['gas'], 16)), '--gas-price', str(int(tx['gasPrice'], 16)),
+                fee_args = ['--priority-gas-price', str(int(tx['maxPriorityFeePerGas'], 16))] if 'maxFeePerGas' in tx else ['--legacy']
+                params = ['mktx', *fee_args, '--chain', str(CHAIN), '--nonce', str(int(tx['nonce'], 16)),
+                          '--gas-limit', str(int(tx['gas'], 16)), '--gas-price', str(int(tx.get('maxFeePerGas', tx.get('gasPrice')), 16)),
                           '--value', '0', *self.signer(role)]
                 if target:
                     params += [target, tx['data']]
@@ -296,6 +320,7 @@ class Runner:
     def plan(self):
         """Prepare final constructor arguments/addresses before ANY public deployment."""
         require(not self.checkpoints, 'Deployment already started; resume checkpoints instead of generating a new plan')
+        fee_check = self.verify_fees()
         account = self.roles['deployer']
         nonce = int(self.rpc('eth_getTransactionCount', [account, 'latest']), 16)
         require(int(self.rpc('eth_getTransactionCount', [account, 'pending']), 16) == nonce, 'Deployer has pending transactions')
@@ -322,7 +347,7 @@ class Runner:
                              'constructorArgs':args, 'initCodeHash':keccak(code), 'data':salt + code[2:], 'to':INFRA['factory']})
         for tx in transactions:
             if self.loopback or self.args.allow_rpc_bytecode:
-                request = {'from':account, 'data':tx['data'], 'value':'0x0', 'gasPrice':hex(self.args.gas_price_wei)}
+                request = {'from':account, 'data':tx['data'], 'value':'0x0', **self.fee_fields()}
                 if tx.get('to'): request['to'] = tx['to']
                 gas = int(self.rpc('eth_estimateGas', [request]), 16)
                 reserved = ((gas * 120 + 99) // 100) * self.args.gas_price_wei
@@ -336,6 +361,12 @@ class Runner:
         plan = {'chainId':CHAIN, 'deployer':account, 'startNonce':nonce, 'gasPriceWei':str(self.args.gas_price_wei),
                 'maxTotalWei':str(self.args.max_total_wei), 'balanceWei':str(balance),
                 'estimatesComplete':all('estimatedGas' in tx for tx in transactions), 'transactions':transactions}
+        plan.update(priorityFeeWei=self.args.priority_fee_wei, feeCheck=fee_check, maxGas=self.args.max_gas)
+        prior = self.state.get('deploymentPlan')
+        if prior:
+            require([(t['address'], t['initCodeHash'], t['nonce']) for t in prior['transactions']] ==
+                    [(t['address'], t['initCodeHash'], t['nonce']) for t in transactions],
+                    'Refreshed plan changes existing addresses, initcode or nonces; stop for review')
         self.state['deploymentPlan'] = plan
         self.state['hookDeployment'] = {'factory':INFRA['factory'], 'salt':salt, 'address':predicted, 'initCodeHash':keccak(code), 'permissionMask':'0x0f00'}
         self.save(); print(json.dumps(plan, indent=2))
@@ -347,6 +378,7 @@ class Runner:
             require(self.state.get('deploymentPlan'), 'Run plan and review final constructors, nonce and Hook salt before deploying')
             require(self.state['deploymentPlan']['estimatesComplete'], 'Review a plan with actual estimates before broadcasting (external estimation requires approval)')
             require(self.state['deploymentPlan']['gasPriceWei'] == str(self.args.gas_price_wei) and
+                    self.state['deploymentPlan'].get('priorityFeeWei') == self.args.priority_fee_wei and
                     self.state['deploymentPlan']['maxTotalWei'] == str(self.args.max_total_wei), 'Fee/spending settings differ from reviewed plan; regenerate the plan')
             require(int(self.rpc('eth_getTransactionCount', [self.roles['deployer'], 'latest']), 16) == self.state['deploymentPlan']['startNonce'], 'Deployer nonce changed since reviewed plan')
         # Freeze exact deployable artifacts for safe restarts after partial deployment.
@@ -609,6 +641,7 @@ def parser():
     p.add_argument('--broadcast', action='store_true', help='Only after explicit L8.2B approval')
     p.add_argument('--allow-rpc-bytecode', action='store_true', help='Explicit approval to send calldata/initcode to external RPC estimation')
     p.add_argument('--gas-price-wei', type=int, default=1_000_000_000, help='Fixed legacy fee; also the fee ceiling')
+    p.add_argument('--priority-fee-wei', type=int, help='Use EIP-1559 with this priority fee and --gas-price-wei as maxFeePerGas')
     p.add_argument('--max-gas', type=int, default=3_000_000)
     p.add_argument('--max-tx-wei', type=int, default=10**16)
     p.add_argument('--max-total-wei', type=int, default=10**17, help='Cumulative reserved gas*fee across all checkpoints')
@@ -627,6 +660,7 @@ def parser():
 def main():
     args = parser().parse_args()
     require(all(x > 0 for x in [args.gas_price_wei, args.max_gas, args.max_tx_wei, args.max_total_wei, args.confirmations, args.timeout, args.poll_seconds]), 'Limits/timeouts must be positive')
+    require(args.priority_fee_wei is None or 0 <= args.priority_fee_wei <= args.gas_price_wei, 'Invalid EIP-1559 priority fee')
     require(1 <= args.slippage_bps <= 500 and 60 <= args.deadline_seconds <= 1800, 'Slippage must be 1..500 bps; deadline 60..1800 seconds')
     lock_path = ROOT / 'deployments/.sepolia-state/runner.lock'; lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open('w') as lock:
