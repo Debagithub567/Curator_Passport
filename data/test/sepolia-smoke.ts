@@ -1,0 +1,21 @@
+/** Explicit isolated-fork reader acceptance; no transaction submission methods. */
+import assert from 'node:assert/strict';
+import { createLocalDataLayer } from '../node.js';
+import { toJson } from '../transforms.js';
+const reader = await createLocalDataLayer();
+assert.equal(reader.config.network.chainId,11155111);
+assert.equal(reader.config.network.localOnly,true,'This command only accepts marked local fork artifacts');
+const snapshot = await reader.refresh();
+assert.equal(snapshot.curators.length,2);
+assert.ok(snapshot.curators.every(c=>c.verified && c.metrics.totalAttributedOperations>0));
+assert.equal(snapshot.positions.length,3);
+assert.ok(snapshot.positions.every(p=>p.tokenId>3n));
+assert.equal(snapshot.activity.length,10);
+assert.deepEqual(snapshot.summary.classifications,{CURATOR:6,LP:4,UNATTRIBUTABLE:0});
+const evidence = await reader.getTransactionEvidence(snapshot.activity.at(-1)!.transactionHash);
+assert.equal(evidence.status,'success');assert.equal(evidence.activity.length,1);
+assert.equal(evidence.activity[0]!.attributionType,1);
+const available=snapshot.positions.find(p=>!p.enrollment.active && p.liquidity>0n);
+assert.ok(available);
+assert.equal(toJson(snapshot).positions[0]!.tokenId,snapshot.positions[0]!.tokenId.toString());
+console.log('PASS: Sepolia fork reader discovers only three project NFTs, 10 actual Hook events, canonical receipts and exact integers.');

@@ -1,4 +1,4 @@
-import { createPublicClient, decodeEventLog, encodeAbiParameters, http, keccak256, zeroAddress,
+import { createPublicClient, decodeEventLog, encodeAbiParameters, http, keccak256, parseAbiItem, zeroAddress,
   zeroHash, type Abi, type Address, type Hash, type Log } from 'viem';
 import type { ActivityFilters, AuthorizedWallet, ChainEvent, CuratorProfile, DeploymentConfiguration,
   LiquidityPosition, PoolKey, Snapshot, TransactionEvidence, WalletAuthorizationHistory } from './models.js';
@@ -52,6 +52,33 @@ export class PassportDataLayer {
       };
     }));
   }
+  /** Split oversized/rate-limited log requests without ever widening their filters. */
+  private async logs(filter: Record<string, unknown>, fromBlock: bigint, toBlock: bigint, attempt = 0): Promise<Log[]> {
+    try {
+      return await this.client.getLogs({ ...filter, fromBlock, toBlock } as Parameters<typeof this.client.getLogs>[0]);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (/429|rate.limit|timeout|503|502/i.test(message)) {
+        if (attempt >= 2) throw error;
+        await new Promise(resolve => setTimeout(resolve, 300 * 2 ** attempt));
+        return this.logs(filter, fromBlock, toBlock, attempt + 1);
+      }
+      const rangeLimited = /range|limit|too many|response size|-32005|10000/i.test(message);
+      if (rangeLimited && toBlock > fromBlock) {
+        const middle = (fromBlock + toBlock) / 2n;
+        return [...await this.logs(filter, fromBlock, middle), ...await this.logs(filter, middle + 1n, toBlock)];
+      }
+      throw error;
+    }
+  }
+  private async history(filter: Record<string, unknown>, head: bigint): Promise<Log[]> {
+    const logs: Log[] = [];
+    for (let start = this.config.deploymentBlock; start <= head; start += this.logBatchSize) {
+      const end = start + this.logBatchSize - 1n;
+      logs.push(...await this.logs(filter, start, end > head ? head : end));
+    }
+    return logs;
+  }
   async refresh(): Promise<Snapshot> {
     // Discard cached data before work so an RPC error cannot silently return an old snapshot.
     this.snapshot = undefined;
@@ -59,11 +86,34 @@ export class PassportDataLayer {
     const c = this.config;
     const head = await this.client.getBlock();
     if (head.number < c.deploymentBlock || !head.hash) throw new Error('Deployment is ahead of current chain');
-    const logs: Log[] = [];
-    for (let start = c.deploymentBlock; start <= head.number; start += this.logBatchSize) {
-      const end = start + this.logBatchSize - 1n;
-      logs.push(...await this.client.getLogs({ address: [c.contracts.passport, c.contracts.hook, c.contracts.positionManager],
-        fromBlock: start, toBlock: end > head.number ? head.number : end }));
+    // The official PositionManager is shared. Discover our IDs first, then ask
+    // only for indexed NFT histories and owner approvals relevant to those IDs.
+    const logs = await this.history({ address: [c.contracts.passport, c.contracts.hook] }, head.number);
+    const ownEvents = await this.decode(logs);
+    const candidates = [...new Set([
+      ...(c.trackedTokenIds ?? []),
+      ...ownEvents.filter(e => same(e.address, c.contracts.hook) && e.eventName === 'LiquidityActivity')
+        .map(e => integer(e.args, 'tokenId')),
+    ])];
+    const transferEvent = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 indexed id)');
+    const approvalEvent = parseAbiItem('event Approval(address indexed owner, address indexed spender, uint256 indexed id)');
+    const owners = new Set<Address>();
+    for (let i = 0; i < candidates.length; i += 50) {
+      const id = candidates.slice(i, i + 50);
+      const transfers = await this.history({ address: c.contracts.positionManager, event: transferEvent, args: { id } }, head.number);
+      logs.push(...transfers, ...await this.history({ address: c.contracts.positionManager, event: approvalEvent, args: { id } }, head.number));
+      for (const e of await this.decode(transfers)) {
+        for (const name of ['from', 'to']) {
+          const owner = textField<Address>(e.args, name);
+          if (!same(owner, zeroAddress)) owners.add(owner.toLowerCase() as Address);
+        }
+      }
+    }
+    const ownerList = [...owners];
+    for (let i = 0; i < ownerList.length; i += 50) {
+      logs.push(...await this.history({ address: c.contracts.positionManager,
+        event: parseAbiItem('event ApprovalForAll(address indexed owner, address indexed operator, bool approved)'),
+        args: { owner: ownerList.slice(i, i + 50) } }, head.number));
     }
     const events = await this.decode(logs);
     const registry = events.filter(e => same(e.address, c.contracts.passport));

@@ -6,7 +6,8 @@ export interface PoolKey {
 export interface DeploymentConfiguration {
   schemaVersion: 1;
   sourceCommit: string;
-  network: { chainId: number; name: string; rpcUrl: string; genesisHash: Hash; localOnly: boolean };
+  network: { chainId: number; name: string; rpcUrl: string; genesisHash?: Hash; localOnly: boolean };
+  trackedTokenIds?: bigint[];
   deploymentBlock: bigint;
   contracts: { passport: Address; hook: Address; poolManager: Address; positionManager: Address; permit2: Address };
   roles: Record<string, Address>;

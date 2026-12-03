@@ -80,7 +80,7 @@ test('live baseline, refresh after a real command, and compatibility after recre
   });
   try {
     await t.test('existing add command appears on refresh and increments only Atlas metrics', async () => {
-      const result = await execute('python3', ['scripts/local_demo.py', 'add', '--curator', 'atlas', '--rpc-url', data.config.network.rpcUrl]);
+      const result = await execute('python3', [process.env.CURATOR_DEMO_SCRIPT ?? 'scripts/local_demo.py', 'add', '--curator', 'atlas', '--rpc-url', data.config.network.rpcUrl]);
       const after = await data.refresh();
       assert.equal(after.activity.length, before.activity.length + 1);
       const added = after.activity.find(e => !before.activity.some(old => old.eventId === e.eventId))!;
@@ -96,12 +96,12 @@ test('live baseline, refresh after a real command, and compatibility after recre
     });
   } finally {
     try {
-      await execute('python3', ['scripts/local_demo.py', 'reset', '--rpc-url', data.config.network.rpcUrl]);
+      await execute('python3', [process.env.CURATOR_DEMO_SCRIPT ?? 'scripts/local_demo.py', 'reset', '--rpc-url', data.config.network.rpcUrl]);
       await t.test('manifest is rejected while its deployment is absent after reset', async () => {
         await assert.rejects(() => data.refresh(), /Stale deployment|[Tt]ransaction receipt/);
       });
     } finally {
-      await execute('python3', ['scripts/local_demo.py', 'recreate', '--rpc-url', data.config.network.rpcUrl]);
+      await execute('python3', [process.env.CURATOR_DEMO_SCRIPT ?? 'scripts/local_demo.py', 'recreate', '--rpc-url', data.config.network.rpcUrl]);
     }
   }
   await t.test('regenerated manifest and ABIs restore the exact clean baseline', async () => {
