@@ -25,3 +25,4 @@ docs/
 # Recreated local chain manifests, exact ABI exports and RPC evidence
 /deployments/local/
 __pycache__/
+node_modules/

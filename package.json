@@ -1,0 +1,14 @@
+{
+  "name": "curator-passport-data",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test data/test/transforms.test.ts",
+    "test:integration": "node --import tsx --test data/test/integration.test.ts",
+    "data:summary": "node --import tsx data/summary.ts"
+  },
+  "dependencies": { "viem": "2.58.8" },
+  "overrides": { "ws": "8.23.0" },
+  "devDependencies": { "@types/node": "^22.0.0", "tsx": "4.23.15", "typescript": "7.0.2" }
+}
