@@ -343,3 +343,108 @@ membership does not revoke NFT approval. Token deltas are execution evidence,
 not profit or APY. This environment is demo-grade and uses local development
 accounts; public testnet deployment and network dependency validation are
 deferred to L8.
+
+## L3: lightweight TypeScript data layer
+
+Requires Node.js 22+ and npm in addition to the L2 prerequisites. With Anvil
+running and a freshly seeded deployment:
+
+```sh
+npm ci
+npm run typecheck
+npm test
+npm run data:summary
+```
+
+`data:summary` reads the live RPC and prints protocol counts and curator metrics
+as JSON. It does not read `evidence.json`. `npm test` runs offline transformation
+tests. To verify actual baseline reads, a live liquidity addition, refresh, and
+reset compatibility:
+
+```sh
+npm run test:integration
+```
+
+The integration test expects the clean 98-transaction L2 seed. It executes the
+existing `add` command and restores the baseline with `recreate` in `finally`.
+Run it against the local demo only and sequentially with other demo commands.
+Anvil stays running afterward. All contract tests remain available separately
+through `forge test -vv`.
+
+`data/node.ts` loads the manifest and verifies the SHA-256 hashes of the generated
+ABI files; `data/reader.ts` has no filesystem dependency and can also receive
+configuration directly. No ABI declarations or deployment addresses are copied
+into the TypeScript source. `CURATOR_MANIFEST_PATH` selects a different manifest;
+`CURATOR_RPC_URL` overrides its RPC endpoint. The loader defaults to paths relative
+to the current working directory. A Next.js server can import the Node entrypoint;
+browser consumers can import `data/index.ts` and receive configuration from the
+server. No frontend or separate service is required by this layer.
+
+```ts
+import { createLocalDataLayer } from './data/node.js';
+import { toJson } from './data/index.js';
+
+const data = await createLocalDataLayer();
+await data.refresh();
+const protocol = await data.getProtocolSummary();
+const curators = await data.getCurators();
+const profile = await data.getCuratorProfile(curators[0]!.curatorId);
+const comparison = await data.compareCurators(curators.map(c => c.curatorId));
+const positions = await data.getOwnedPositions(data.config.roles.alice!);
+const activity = await data.getActivityRecords({ attributionType: 0 });
+const evidence = activity[0]
+  ? await data.getTransactionEvidence(activity[0].transactionHash)
+  : null;
+const json = toJson({ protocol, profile, comparison, positions, activity, evidence });
+```
+
+The seven page-facing methods support discovery, passports, comparison, owned
+positions and transaction evidence. `getActivityRecords` also filters by curator,
+token ID, operator, pool, operation and block range; curator filters select only
+CURATOR attribution. `getWalletAssociation` reads the current snapshot's mapping.
+Call `refresh()` after a new demo command, then rerun the desired reads. Reads
+share the last snapshot until refresh. Recreate/reload the reader with
+`createLocalDataLayer()` after resetting the chain, because its deployment receipt
+anchor and ABI bundle belong to the deployment that was loaded.
+
+Refresh reconstructs state in memory from deployment-block logs in bounded
+2,000-block requests (configurable from 1 to 10,000), deduplicates and sorts by
+block/transaction/log, and pins state reads to the captured head. It checks log
+block hashes, the final head hash and the deployment receipt anchor to reject
+chain changes or stale manifests. RPC errors propagate instead of silently
+serving a fallback dataset. The full snapshot exposes registry, consent,
+enrollment and NFT lifecycle events alongside all 15 decoded Hook fields.
+No database, persistent indexer or background subscription is introduced.
+
+Positions are discovered from the configured canonical PositionManager's NFT
+transfers, then checked against current owner, liquidity, enrollment and approvals.
+Burned positions remain historical records with no owner and invalid enrollment.
+Empty live NFTs are marked closed, while enrollment eligibility is reported
+separately. Enrollment validity requires an active nonzero version, matching live
+owner, verified curator and the supported hooked pool; it is not an NFT management permission. Current NFT
+approval and permission for each active curator wallet are separate fields.
+Transfer-away-and-back can restore eligibility under the documented contract
+semantics. Enrollments for other PositionManagers can be seen in raw registry
+events but are outside this canonical-position view.
+
+Only CURATOR events contribute to curator metrics, including operations by
+formerly authorized wallets. Current wallet membership is read on-chain, so
+revoked members remain in history without appearing in active counts. Metrics
+include operation counts, distinct historically managed position keys, current
+valid enrollments, active wallets, first/latest activity, cumulative operation
+counts and per-token signed deltas/recorded fees. The demonstrated pool is the
+supported token-accounting scope; an unknown attributed pool causes an explicit
+error rather than assigning its amounts to these tokens.
+
+Caller delta is payment to the pool when negative and credit when positive;
+principal delta is caller delta minus accrued fees. Fee-only zero-liquidity
+collections are absent, so recorded accrued fees are not lifetime earnings.
+No raw liquidity is added across positions as AUM, and no incompatible token
+units are combined. APY, PnL, drawdown, returns and monetary AUM stay `null`.
+All wide integer values remain `bigint` internally. `toJson` converts them to
+decimal strings recursively at the JSON boundary; it does not guess which strings
+to revive. Consumers should use the shared models and explicit `BigInt` conversion.
+
+The npm lockfile pins the dependency tree. A same-major `ws` override supplies
+the patched transitive dependency while retaining the selected Viem version;
+the data reader uses HTTP transport. Contract dependencies and ABI remain frozen.
