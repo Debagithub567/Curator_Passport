@@ -11,7 +11,8 @@ import {
   type FormEvent,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import type { Address } from "viem";
+import type { Address, Hash } from "viem";
+import type { JsonValue, TransactionEvidence } from "../../../data/models";
 import type {
   AppState,
   ViewSnapshot,
@@ -78,6 +79,9 @@ function useController(adapters: AdapterBundle) {
     [error, setError] = useState(""),
     [dialog, setDialog] = useState<DialogState | null>(null),
     [toast, setToast] = useState("");
+  const [txBusy, setTxBusy] = useState(false), [txHash, setTxHash] = useState<Hash | null>(null), [txError, setTxError] = useState("");
+  const [receiptEvidence, setReceiptEvidence] = useState<JsonValue<TransactionEvidence> | null>(null);
+  const transactionBusy = useRef(false);
   const request = useRef<PermissionRequest | null>(null),
     cancel = useRef<AbortController | null>(null),
     toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -91,11 +95,10 @@ function useController(adapters: AdapterBundle) {
   const reload = async () => {
     const next = await adapters.reads.refresh();
     setSnapshot(next);
+    setError(""); setReady(true);
     return next;
   };
   const closeDialog = () => {
-    cancel.current?.abort();
-    cancel.current = null;
     setDialog(null);
   };
   useEffect(() => {
@@ -120,12 +123,23 @@ function useController(adapters: AdapterBundle) {
       clearTimeout(toastTimer.current);
     };
   }, [adapters]);
+  useEffect(() => adapters.wallet.subscribe?.(session => {
+    setDialog(null);
+    setState(s => ({ ...s, connected: !!session, address: session?.address ?? null,
+      walletChainId: session?.chainId, network: session && session.chainId !== networkConfig.chainId ? "Incorrect network" : networkConfig.name,
+      scenario: session && session.chainId !== networkConfig.chainId ? "wrong" : "normal" }));
+    void reload().catch(e => setError(e instanceof Error ? e.message : "Refresh failed"));
+  }), [adapters]);
+  useEffect(() => {
+    const timer = setInterval(() => { if (!document.hidden && !transactionBusy.current) void reload().catch(e => setError(e instanceof Error ? e.message : "RPC unavailable")); }, 15000);
+    return () => clearInterval(timer);
+  }, [adapters]);
   useEffect(() => {
     setState((s) => ({
       ...s,
       path: pathname,
       mobile: false,
-      scenario: "normal",
+      scenario: s.connected && s.walletChainId !== networkConfig.chainId ? "wrong" : "normal",
     }));
   }, [pathname]);
   const cBy = (id: string | null | undefined) =>
@@ -138,38 +152,39 @@ function useController(adapters: AdapterBundle) {
     window.scrollTo({ top: 0, behavior: "instant" });
   };
   const startTransaction = (label: string, input: PermissionRequest) => {
+    if (transactionBusy.current) return;
+    if (!state.connected || !state.address) { setDialog({ kind: "connect" }); return; }
+    if (state.walletChainId !== networkConfig.chainId) { patch({ scenario: "wrong" }); setDialog(null); return; }
+    setTxHash(null); setTxError("");
     request.current = input;
     patch({ txLabel: label });
     setDialog({ kind: "showTx", stage: "await" });
   };
   const pending = async () => {
-    if (!request.current) return;
-    const controller = new AbortController();
-    cancel.current = controller;
+    if (!request.current || transactionBusy.current) return;
+    transactionBusy.current = true; setTxBusy(true); setTxError("");
     try {
       const input = request.current;
       const submission = await adapters.transactions.request(input);
-      if (controller.signal.aborted) return;
+      if (submission.hash) setTxHash(submission.hash);
       setDialog({ kind: "showTx", stage: "pending" });
-      const receipt = await adapters.transactions.waitForReceipt(
-        submission,
-        input,
-        controller.signal,
-      );
-      if (controller.signal.aborted) return;
-      if (receipt.status === "reverted") {
-        setDialog({ kind: "showTx", stage: "reverted" });
-        return;
-      }
-      await reload();
+      const receipt = await adapters.transactions.waitForReceipt(submission, input);
+      if (receipt.hash) setTxHash(receipt.hash);
+      if (receipt.status !== "success") { setTxError("The on-chain receipt reports a revert. No success was recorded."); setDialog({ kind: "showTx", stage: "reverted" }); return; }
+      try { await reload(); }
+      catch (e) { setTxError("Transaction confirmed, but refresh failed. Retry refresh before another action."); setError("Live refresh failed after confirmation. Retry when RPC is available."); }
       setDialog({ kind: "showTx", stage: "success" });
     } catch (e) {
-      if (controller.signal.aborted) return;
-      notify(e instanceof Error ? e.message : "Transaction failed");
-      const rejected =
-        typeof e === "object" && e !== null && "code" in e && e.code === 4001;
+      const message = e instanceof Error ? e.message : "Transaction failed";
+      setTxError(message); notify(message);
+      let cause: unknown = e; let rejected = false;
+      for (let i = 0; i < 8 && cause && typeof cause === "object"; i++) {
+        if ("code" in cause && cause.code === 4001) rejected = true;
+        cause = "cause" in cause ? cause.cause : null;
+      }
       setDialog({ kind: "showTx", stage: rejected ? "rejected" : "reverted" });
-    }
+      void reload().catch(() => {});
+    } finally { transactionBusy.current = false; setTxBusy(false); }
   };
   const inputValue = (id: string) =>
     (document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null)
@@ -188,7 +203,8 @@ function useController(adapters: AdapterBundle) {
           break;
         case "wallet-alice": {
           const session = await adapters.wallet.connect();
-          patch({ connected: true, address: session.address });
+          patch({ connected: true, address: session.address, walletChainId: session.chainId,
+            scenario: session.chainId === networkConfig.chainId ? "normal" : "wrong", network: session.chainId === networkConfig.chainId ? networkConfig.name : "Incorrect network" });
           closeDialog();
           notify(
             session.illustrative
@@ -199,7 +215,7 @@ function useController(adapters: AdapterBundle) {
         }
         case "disconnect":
           await adapters.wallet.disconnect();
-          patch({ connected: false, address: null });
+          patch({ connected: false, address: null, walletChainId: undefined, scenario: "normal", network: networkConfig.name });
           closeDialog();
           notify("Wallet disconnected");
           break;
@@ -248,9 +264,14 @@ function useController(adapters: AdapterBundle) {
         case "wallet-history":
           setDialog({ kind: "walletHistory", id, index: Number(arg) });
           break;
-        case "evidence":
+        case "evidence": {
+          const activity = snapshot.activities.find(a => a.id === Number(id));
+          if (!activity?.hash) throw new Error("No on-chain receipt is available for this record.");
+          const receipt = await adapters.reads.getTransactionEvidence(activity.hash);
+          setReceiptEvidence(receipt as unknown as JsonValue<TransactionEvidence>);
           setDialog({ kind: "evidence", id });
           break;
+        }
         case "evidence-tab":
           setDialog({ kind: "evidence", id, tab: arg });
           break;
@@ -307,7 +328,16 @@ function useController(adapters: AdapterBundle) {
         case "revoke":
           setDialog({ kind: "destructive", id, action: "revoke" });
           break;
+        case "remove-operator": {
+          setDialog({ kind: "destructive", id, action: "broad", operator: arg as Address });
+          break;
+        }
         case "destructive-confirm":
+          if (arg === "broad") {
+            if (!checked("broad-check") || !dialog?.operator) { notify("Confirm the scope across all your NFTs before revoking this operator."); break; }
+            startTransaction("Revoke operator-wide NFT approval", { kind: "remove-operator-approval", tokenId: BigInt(id), operator: dialog.operator, confirmed: true });
+            break;
+          }
           startTransaction(
             (arg === "unenroll"
               ? "Unenroll position #"
@@ -342,21 +372,22 @@ function useController(adapters: AdapterBundle) {
         case "refresh":
           patch({ scenario: "loading" });
           try {
-            await new Promise((r) => setTimeout(r, 600));
             await reload();
-            patch({ scenario: "normal" });
+            patch({ scenario: state.connected && state.walletChainId !== networkConfig.chainId ? "wrong" : "normal" });
             notify(
               adapters.reads.mode === "fixtures"
                 ? "Preview data refreshed · No live RPC connected"
                 : "Data refreshed",
             );
           } catch (e) {
+            setError(e instanceof Error ? e.message : "Data refresh failed");
             patch({ scenario: "refresh" });
             notify(e instanceof Error ? e.message : "Data refresh failed");
           }
           break;
         case "reset-state":
-          await adapters.wallet.switchChain(networkConfig.chainId);
+          if (state.scenario === "wrong") await adapters.wallet.switchChain(networkConfig.chainId);
+          await reload();
           patch({ scenario: "normal", network: networkConfig.name });
           break;
         case "network":
@@ -412,8 +443,10 @@ function useController(adapters: AdapterBundle) {
   };
   return {
     ...snapshot,
+    alice: state.address ?? snapshot.alice,
     state,
     dialog,
+    txBusy, txHash, txError, receiptEvidence,
     toast,
     ready,
     error,
@@ -451,9 +484,10 @@ export function PassportProvider({ children }: { children: ReactNode }) {
           <main className="page">
             <div className="state-banner">
               <Info className="icon" />
-              <h3>Live integration not configured</h3>
+              <h3>Live data unavailable</h3>
               <p>{controller.error}</p>
-              <p>No illustrative data has been substituted.</p>
+              <p>No fixture data has been substituted.</p>
+              <button className="btn primary" data-action="refresh">Retry live data</button>
             </div>
           </main>
         ) : (

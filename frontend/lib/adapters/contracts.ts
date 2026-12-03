@@ -38,7 +38,7 @@ export interface ReadAdapter {
   compareCurators(ids: readonly string[]): Promise<CuratorView[]>;
   getOwnedPositions(owner: Address): Promise<PositionView[]>;
   getActivityRecords(): Promise<ActivityView[]>;
-  getTransactionEvidence(hash: Hash): Promise<L3.TransactionEvidence>;
+  getTransactionEvidence(hash: Hash): Promise<L3.JsonValue<L3.TransactionEvidence>>;
   /** A fixture may be inspected by event ID but cannot invent a transaction receipt. */
   getIllustrativeActivity?(id: number): Promise<ActivityView | null>;
   refresh(): Promise<ViewSnapshot>;
@@ -53,6 +53,7 @@ export interface WalletAdapter {
   connect(): Promise<WalletSession>;
   disconnect(): Promise<void>;
   switchChain(chainId: number): Promise<void>;
+  subscribe?(fn: (session: WalletSession | null) => void): () => void;
 }
 export interface TransactionAdapter {
   request(input: PermissionRequest): Promise<Submission>;

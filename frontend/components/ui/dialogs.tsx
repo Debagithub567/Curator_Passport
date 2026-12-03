@@ -16,7 +16,7 @@ import {
   field,
 } from "@/components/ui/primitives";
 export function Dialogs() {
-  const { state, dialog, curators, positions, activities, alice, cBy, pBy } =
+  const { state, dialog, curators, positions, activities, alice, cBy, pBy, txBusy, txHash, txError, receiptEvidence } =
     usePassport();
   if (!dialog) return null;
   function connect() {
@@ -47,13 +47,13 @@ export function Dialogs() {
                 {icon("wallet")}
               </span>
               <span>
-                Alice’s wallet
-                <small>{short(alice)} · Illustrative LP account</small>
+                Browser wallet
+                <small>Injected Ethereum provider</small>
               </span>
               {icon("chevron")}
             </button>
             {notice(
-              "Design preview: this connects an illustrative account. No browser wallet is accessed, no signature is requested and no blockchain transaction is submitted.",
+              "Connect your local test account using your browser wallet. Connection alone requests no transaction. Use Anvil chain 31337.",
             )}
           </>
         }
@@ -88,7 +88,7 @@ export function Dialogs() {
             <div className="evidence-fields">
               <h3>Authorization history</h3>
               {field("Curator identity", c.name)}
-              {field("Request", "Illustrative request recorded")}
+              {field("Request", w.history?.some(h => h.event === "WalletAuthorizationRequested") ? "On-chain authorization request" : "Initial registration")}
               {field("Accepted", fmt(w.since))}
               {field(
                 "Revocation",
@@ -100,8 +100,9 @@ export function Dialogs() {
               )}
             </div>
             {notice(
-              "Illustrative registry history. Authorization transactions are separate from liquidity Hook events; no transaction hash is asserted here.",
+              "Registry history retrieved from live logs. Authorization transactions are separate from liquidity Hook events.",
             )}
+            {w.history?.map(h => <div className="evidence-fields" key={h.hash + h.event}>{field(h.event, h.timestamp)}{field("Transaction hash", h.hash, true)}{field("Block", h.block)}</div>)}
             <div className="modal-actions">
               {btn("Done", "close", "primary")}
             </div>
@@ -114,7 +115,7 @@ export function Dialogs() {
     const a = activities.find((a) => a.id === Number(id))!;
     const c = cBy(a.curator);
     const fields = [
-      ["Curator ID", c?.key || "0x" + "0".repeat(64), true],
+      ["Curator ID", a.curatorId || c?.key || "0x" + "0".repeat(64), true],
       ["Position key", a.positionKey, true],
       ["Token ID", a.tokenId],
       ["Operator", a.operator, true],
@@ -124,17 +125,17 @@ export function Dialogs() {
       ["Tick upper", a.tickUpper],
       ["Enrollment version", a.enrollmentVersion],
       ["Pool ID", a.poolId, true],
-      ["Token0 caller delta", a.delta0 + " " + a.token0Symbol],
-      ["Token1 caller delta", a.delta1 + " " + a.token1Symbol],
-      ["Token0 accrued fees", a.fees0 + " " + a.token0Symbol],
-      ["Token1 accrued fees", a.fees1 + " " + a.token1Symbol],
+      ["Token0 caller delta", (a.rawAmount0 ?? a.delta0) + " raw units · " + a.token0Symbol],
+      ["Token1 caller delta", (a.rawAmount1 ?? a.delta1) + " raw units · " + a.token1Symbol],
+      ["Token0 accrued fees", (a.rawFees0 ?? a.fees0) + " raw units · " + a.token0Symbol],
+      ["Token1 accrued fees", (a.rawFees1 ?? a.fees1) + " raw units · " + a.token1Symbol],
       ["Attribution type", a.classification],
     ];
     return (
       <ModalFrame drawer={true}>
         {
           <>
-            {modalTop("HOOK ACTIVITY / ILLUSTRATIVE EVIDENCE")}
+            {modalTop("HOOK ACTIVITY / ON-CHAIN EVIDENCE")}
             <h2>{a.operation}</h2>
             <div
               className="row between"
@@ -182,13 +183,15 @@ export function Dialogs() {
                   {[
                     [
                       "Transaction hash",
-                      a.hash ?? "Not submitted (illustrative)",
+                      a.hash ?? "Unavailable",
                       Boolean(a.hash),
                     ],
                     ["Block number", a.block],
                     ["Log index", a.logIndex],
                     ["Timestamp (UTC)", a.timestamp],
-                    ["Receipt status", a.receipt],
+                    ["Receipt status", receiptEvidence?.status ?? "Loading actual receipt"],
+                    ["Receipt block hash", receiptEvidence?.blockHash ?? "Unavailable", true],
+                    ["Gas used", receiptEvidence?.gasUsed ?? "Unavailable"],
                     ["Hook contract", a.hook, true],
                     ["Network", "Local Ethereum · 31337"],
                   ].map((f) => field(String(f[0]), f[1], Boolean(f[2])))}
@@ -202,15 +205,13 @@ export function Dialogs() {
                   >
                     LiquidityActivity · 15 decoded fields
                     <br />
-                    This is an illustrative receipt for visual review. Local
-                    transactions use internal inspection; an external explorer
-                    is not configured.
+                    This receipt was retrieved through local RPC. Local transactions use internal inspection; no public explorer is configured.
                   </p>
                 </div>
               </>
             )}
             {notice(
-              "Prototype identifiers, values and receipt metadata are illustrative, not actual blockchain evidence.",
+              "Actual canonical Hook log and transaction receipt. Raw token amounts are signed base units; token units remain separate.",
             )}
           </>
         }
@@ -253,17 +254,16 @@ export function Dialogs() {
               )}
               {field(
                 "Validity",
-                p.curator ? "Valid owner enrollment" : "Not enrolled",
+                p.enrollmentValid ? "Valid owner enrollment" : p.enrollmentReason ?? "Not enrolled",
               )}
               {field(
                 "NFT approval",
                 p.approved
-                  ? "Approved to " +
-                      short(p.approvalWallet || c?.wallets[0].address)
+                  ? "Position approval: " + short(p.approvalWallet) + "; broad operators: " + (p.approvedForAll?.map(short).join(", ") || "none")
                   : "Not granted",
               )}
             </div>
-            {state.connected ? (
+            {state.connected && state.address?.toLowerCase() === p.owner.toLowerCase() && p.lifecycle !== "Burned" && p.supported !== false ? (
               <div className="drawer-position-actions">
                 {!p.curator
                   ? btn("Enroll position", "enroll:" + id, "primary small")
@@ -283,6 +283,7 @@ export function Dialogs() {
                 "Connect a wallet on My Positions to manage owned positions.",
               )
             )}
+            {state.address?.toLowerCase() === p.owner.toLowerCase() && p.approvedForAll?.map(operator => <div className="panel" key={operator}><p>Operator {short(operator)} has authority across all your PositionManager NFTs.</p>{btn("Review broad operator revocation", "remove-operator:" + p.id + ":" + operator, "danger small")}</div>)}
             <div className="evidence-fields">
               <h3>Recorded activity</h3>
               {activities
@@ -481,6 +482,7 @@ export function Dialogs() {
   }
   function destructive(id: string, action: string) {
     const p = pBy(id);
+    const broad = action === "broad";
     return (
       <ModalFrame drawer={false}>
         {
@@ -489,12 +491,12 @@ export function Dialogs() {
             <h2>
               {action === "unenroll"
                 ? "Unenroll this position?"
-                : "Remove NFT approval?"}
+                : broad ? "Revoke this operator everywhere?" : "Remove NFT approval?"}
             </h2>
             <p>
               {action === "unenroll"
                 ? "This removes the current Passport enrollment. It does not remove the NFT management approval."
-                : "This removes the applicable NFT management approval. It does not unenroll the position from its curator."}
+                : broad ? "This revokes the selected operator across ALL your PositionManager NFTs. Position-specific approvals and enrollment remain independent." : "This removes position-specific NFT approval only. Operator-wide approvals, if listed, remain active and need separate explicit revocation. It does not unenroll the position."}
             </p>
             <div className="review-box">
               <div className="row between">
@@ -524,6 +526,7 @@ export function Dialogs() {
                 </span>
               </div>
             </div>
+            {broad ? <label className="checkline"><input id="broad-check" type="checkbox" />I authorize revocation across all my PositionManager NFTs for {dialog?.operator}.</label> : null}
             <div className="modal-actions">
               {btn("Cancel", "close", "ghost")}
               {btn(
@@ -543,30 +546,30 @@ export function Dialogs() {
     const conf = {
       await: [
         "Confirm in your wallet",
-        "The illustrative wallet is ready for confirmation.",
+        "Submit the request to your connected browser wallet.",
       ],
       pending: [
         "Transaction pending",
-        "Waiting for the illustrative transaction to confirm.",
+        "Waiting for a successful on-chain transaction receipt.",
       ],
       success: [
         "Action confirmed",
-        "The illustrative position state has been refreshed.",
+        "The transaction receipt reports success. Position data has been refreshed.",
       ],
       rejected: [
         "Request rejected",
-        "You declined the illustrative wallet request. No state was changed.",
+        "The wallet request was declined. No successful transaction was recorded.",
       ],
       reverted: [
         "Transaction reverted",
-        "The illustrative transaction failed. Changes were rolled back.",
+        "The request failed or its transaction reverted. Inspect the message before retrying.",
       ],
     }[stage];
     return (
       <ModalFrame drawer={false}>
         {
           <>
-            {modalTop("ILLUSTRATIVE TRANSACTION")}
+            {modalTop("ON-CHAIN TRANSACTION")}
             <div className="tx-status">
               <div className="tx-icon">
                 {stage === "pending" ? (
@@ -611,16 +614,18 @@ export function Dialogs() {
               </div>
             </div>
             {notice(
-              "Preview only. No signature or blockchain transaction is submitted.",
+              "Your browser wallet authorizes the transaction. Success is shown only after a successful receipt. Closing this dialog does not cancel a submitted transaction.",
             )}
+            {txHash ? <div className="evidence-fields">{field("Transaction hash", txHash, true)}</div> : null}
+            {txError ? notice(txError) : null}
             <div className="modal-actions">
               {stage === "await" ? (
                 <>
-                  {btn("Reject", "tx-reject", "ghost")}
-                  {btn("Confirm in preview", "tx-pending", "primary")}
+                  {!txBusy ? btn("Cancel", "close", "ghost") : null}
+                  <button className="btn primary" data-action="tx-pending" disabled={txBusy}>{txBusy ? "Waiting for wallet…" : "Submit to wallet"}</button>
                 </>
               ) : stage === "pending" ? (
-                btn("Preview revert", "tx-revert", "ghost small")
+                <span className="muted">Confirmation in progress…</span>
               ) : (
                 btn("Done", "tx-done", "primary")
               )}
@@ -665,7 +670,7 @@ export function Dialogs() {
         {
           <>
             {modalTop("CONNECTED WALLET")}
-            <h2>Alice’s wallet</h2>
+            <h2>Connected wallet</h2>
             <div className="row">
               <span className="mono">{short(alice)}</span>
               {copy(alice)}
@@ -675,10 +680,10 @@ export function Dialogs() {
                 marginTop: "20px",
               }}
             >
-              Illustrative LP account · Local Ethereum · 31337
+              Local test account · Chain {state.walletChainId ?? "unknown"}
             </p>
             {notice(
-              "Prototype wallet state only. Your actual wallet has not been connected.",
+              "Connected through your injected Ethereum wallet. Disconnect ends the application session without locking your wallet.",
             )}
             <div className="modal-actions">
               {btn("Disconnect", "disconnect", "ghost")}
@@ -717,15 +722,14 @@ export function Dialogs() {
           <h2>{state.network}</h2>
           <p>
             The engineering baseline uses Anvil, chain ID{" "}
-            {process.env.NEXT_PUBLIC_CHAIN_ID ?? "31337"}. No live RPC is
-            connected in fixture mode.
+            {process.env.NEXT_PUBLIC_CHAIN_ID ?? "31337"}. Connect a local test wallet to submit transactions.
           </p>
           <div className="review-box">
             {field("Network", state.network)}
             {field("Chain ID", process.env.NEXT_PUBLIC_CHAIN_ID ?? "31337")}
             {field("Explorer", "Internal receipt inspection")}
           </div>
-          <div className="modal-actions">{btn("Done", "close", "primary")}</div>
+          <div className="modal-actions">{btn("Switch to local Ethereum", "reset-state", "primary")}{btn("Done", "close", "ghost")}</div>
         </ModalFrame>
       );
   }
